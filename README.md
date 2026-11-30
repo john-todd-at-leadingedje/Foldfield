@@ -39,7 +39,7 @@ Quest 2 VR viewer for classic **PDB** protein structures (wireframe, ball-and-st
 - **Window → Package Manager** → **+ → Add package by name** → `com.meta.xr.sdk.all`  
   (Meta XR All-in-One / Meta XR SDK — pin/use the **v209** line that installs with that package.)
 - If **Meta XR Simulator** fails to install, **skip it**. Not required for Quest device smoke-test.
-- **Meta App ID / Data Use Checkup (DUC)** are **optional** for the first on-device smoke-test. Add later when Platform features need them.
+- **Meta App ID** is set in `Assets/Resources/OculusPlatformSettings.asset` (`ovrMobileAppID`: `1531018653418459`). View/edit via **Window → Meta → Platform → Edit Settings** (Meta Quest/2/Pro field). **Data Use Checkup (DUC)** is still needed in the Meta Developer Dashboard before shipping Platform features.
 
 ### 3. XR Plug-in Management (Android / Quest)
 
