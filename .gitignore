@@ -52,6 +52,13 @@
 ExportedObj/
 .consulo/
 *.csproj
+# The structure library is compiled outside Unity. Keep those projects.
+!/src/**/*.csproj
+!/tests/**/*.csproj
+src/**/bin/
+src/**/obj/
+tests/**/bin/
+tests/**/obj/
 *.unityproj
 *.sln
 *.slnx
