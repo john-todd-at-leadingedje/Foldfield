@@ -1,3 +1,5 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:6f5e964ab424ce41a0de894561c1647a2c9efbf737b9ba57f5daa29e70b915e3
-size 333
+ATOM      1  C   ALA A   1       0.000   0.000   0.000  1.00  0.00           C  
+ATOM      2  N   GLY A   2       1.000   0.000   0.000  1.00  0.00           N  
+HETATM    3  C1  BCL A 401       0.000   1.000   0.000  1.00  0.00           C  
+HETATM    4  C2  BCL A 401       1.000   1.000   0.000  1.00  0.00           C  
+END
