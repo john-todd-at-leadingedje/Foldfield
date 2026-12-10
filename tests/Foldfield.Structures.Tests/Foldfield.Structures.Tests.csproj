@@ -13,4 +13,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Foldfield.Structures\Foldfield.Structures.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="Fixtures\*.pdb" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

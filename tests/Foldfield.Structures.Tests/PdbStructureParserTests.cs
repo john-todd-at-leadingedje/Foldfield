@@ -142,22 +142,22 @@ public class PdbStructureParserTests
     }
 
     [Fact]
-    public void Sample_5xuw_matches_the_deposited_atoms_bonds_and_disulfides()
+    public void Fixture_two_chains_links_a_peptide_and_one_disulfide()
     {
-        var structure = ParseFile("5XUW.pdb");
+        var structure = ParseFile("two-chains.pdb");
 
-        Assert.Equal(CountKeptAtoms("5XUW.pdb"), structure.Atoms.Count);
+        Assert.Equal(CountKeptAtoms("two-chains.pdb"), structure.Atoms.Count);
         Assert.Equal(new[] { "A", "B" }, structure.Models[0].Chains.Select(chain => chain.Id).ToArray());
 
         var first = structure.Atoms[0];
         Assert.Equal("N", first.Name);
         Assert.Equal("LYS", first.ResidueName);
         Assert.Equal("A", first.ChainId);
-        Assert.Equal(-19.917f, first.Position.X, 3);
-        Assert.Equal(-5.698f, first.Position.Y, 3);
-        Assert.Equal(-30.239f, first.Position.Z, 3);
+        Assert.Equal(1f, first.Position.X, 3);
+        Assert.Equal(2f, first.Position.Y, 3);
+        Assert.Equal(3f, first.Position.Z, 3);
 
-        Assert.Equal(8, structure.Bonds.Count(bond =>
+        Assert.Equal(1, structure.Bonds.Count(bond =>
             structure.Atoms[bond.FirstAtomIndex].Name == "SG" &&
             structure.Atoms[bond.SecondAtomIndex].Name == "SG"));
         Assert.DoesNotContain(structure.Bonds, bond =>
@@ -168,22 +168,22 @@ public class PdbStructureParserTests
     }
 
     [Fact]
-    public void Sample_1exr_drops_alternate_locations_other_than_A()
+    public void Fixture_alternate_locations_keeps_blank_and_A()
     {
-        var structure = ParseFile("1EXR.pdb");
+        var structure = ParseFile("alternate-locations.pdb");
 
-        Assert.Equal(CountKeptAtoms("1EXR.pdb"), structure.Atoms.Count);
+        Assert.Equal(CountKeptAtoms("alternate-locations.pdb"), structure.Atoms.Count);
         Assert.Contains(structure.Atoms, atom => atom.AlternateLocation == 'A');
         Assert.All(structure.Atoms, atom =>
             Assert.True(atom.AlternateLocation == ' ' || atom.AlternateLocation == 'A'));
     }
 
     [Fact]
-    public void Sample_1lgh_bonds_the_protein_and_not_the_pigment()
+    public void Fixture_protein_and_pigment_bonds_only_the_protein()
     {
-        var structure = ParseFile("1LGH.pdb");
+        var structure = ParseFile("protein-and-pigment.pdb");
 
-        Assert.Equal(CountKeptAtoms("1LGH.pdb"), structure.Atoms.Count);
+        Assert.Equal(CountKeptAtoms("protein-and-pigment.pdb"), structure.Atoms.Count);
         Assert.Contains(structure.Bonds, bond =>
             structure.Atoms[bond.FirstAtomIndex].Name == "C" &&
             structure.Atoms[bond.SecondAtomIndex].Name == "N");
@@ -201,14 +201,14 @@ public class PdbStructureParserTests
 
     Structure ParseFile(string fileName)
     {
-        using var reader = new StreamReader(SamplePath(fileName));
+        using var reader = new StreamReader(FixturePath(fileName));
         return _parser.Parse(reader);
     }
 
     static int CountKeptAtoms(string fileName)
     {
         var count = 0;
-        foreach (var line in File.ReadLines(SamplePath(fileName)))
+        foreach (var line in File.ReadLines(FixturePath(fileName)))
         {
             if (line.Length < 17) continue;
             var record = line.Substring(0, 6).Trim();
@@ -220,16 +220,9 @@ public class PdbStructureParserTests
         return count;
     }
 
-    static string SamplePath(string fileName)
+    static string FixturePath(string fileName)
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "Packages", "manifest.json")))
-            dir = dir.Parent;
-
-        if (dir == null)
-            throw new DirectoryNotFoundException("Could not find the Foldfield repository from " + AppContext.BaseDirectory);
-
-        return Path.Combine(dir.FullName, "Assets", "Foldfield", "Samples", "Structures", fileName);
+        return Path.Combine(AppContext.BaseDirectory, "Fixtures", fileName);
     }
 
     static bool HasBond(Structure structure, string firstName, string secondName)

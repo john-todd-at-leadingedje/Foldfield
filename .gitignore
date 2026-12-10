@@ -70,6 +70,8 @@ tests/**/obj/
 *.booproj
 *.svd
 *.pdb
+# Protein fixtures for the structure tests. The pattern above is for compiler symbols.
+!/tests/Foldfield.Structures.Tests/Fixtures/*.pdb
 *.mdb
 *.opendb
 *.VC.db
