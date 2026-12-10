@@ -1,0 +1,10 @@
+{
+  "name": "com.leadingedje.foldfield.structures",
+  "version": "0.1.0",
+  "displayName": "Foldfield Structures",
+  "description": "Classic PDB parser and the structure model used to display molecules.",
+  "unity": "6000.0",
+  "author": {
+    "name": "Leading Edje"
+  }
+}

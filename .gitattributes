@@ -146,6 +146,8 @@ Packages/packages-lock.json linguist-generated
 # Compiled Dynamic Library
 *.dll                   lfs
 *.pdb                   lfs
+tests/Foldfield.Structures.Tests/Fixtures/*.pdb text !filter !diff !merge linguist-language=text
+Assets/Foldfield/Samples/Structures/5XUW.pdb text !filter !diff !merge linguist-language=text
 *.so                    lfs
 
 # Fonts
