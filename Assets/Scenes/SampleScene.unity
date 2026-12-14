@@ -129,6 +129,7 @@ GameObject:
   m_Component:
   - component: {fileID: 910011}
   - component: {fileID: 910006}
+  - component: {fileID: 910013}
   m_Layer: 0
   m_Name: Structure
   m_TagString: Untagged
@@ -273,6 +274,24 @@ MonoBehaviour:
   rayMaterial: {fileID: 2100000, guid: b0d4f2c35e604891b2c3d4e5f6071829, type: 2}
   minimumScale: 0.2
   maximumScale: 8
+--- !u!114 &910013
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 910010}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c4d8e1f07a2b4c6d9e3f5a7b1c0d2e4f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Foldfield.MoleculeMenu
+  molecules:
+  - {fileID: 2811297602134710623, guid: 3006117b1492c9f49be2a52052dd2e6f, type: 3}
+  - {fileID: 2811297602134710623, guid: fab4dbea55197aa4d84e707b6d8fc9bb, type: 3}
+  - {fileID: 2811297602134710623, guid: 386b11a0e4168c9418f65ba0ea2451d8, type: 3}
+  view: {fileID: 910005}
+  grab: {fileID: 910006}
 --- !u!1 &96932074
 GameObject:
   m_ObjectHideFlags: 0

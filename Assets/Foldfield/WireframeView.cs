@@ -27,6 +27,15 @@ namespace Foldfield
         Mesh mesh;
         Material runtimeMaterial;
 
+        public TextAsset StructureFile
+        {
+            get { return structureFile; }
+        }
+
+        public Structure Current { get; private set; }
+
+        public PdbSummary Summary { get; private set; }
+
         void OnEnable()
         {
             Rebuild();
@@ -55,6 +64,30 @@ namespace Foldfield
                 DestroyImmediate(owned);
         }
 
+        public bool Load(TextAsset file)
+        {
+            if (file == null || string.IsNullOrEmpty(file.text))
+            {
+                Debug.LogError("Wireframe View has no PDB text to load.", this);
+                return false;
+            }
+
+            Structure structure;
+            PdbSummary summary;
+            if (!TryRead(file.text, out structure, out summary))
+                return false;
+
+            if (structure.Bonds.Count == 0)
+            {
+                Debug.LogError("The PDB file has no bonds to draw.", this);
+                return false;
+            }
+
+            structureFile = file;
+            ApplyMesh(structure, summary);
+            return true;
+        }
+
         void Rebuild()
         {
             var text = LoadText();
@@ -65,16 +98,9 @@ namespace Foldfield
             }
 
             Structure structure;
-            try
-            {
-                using (var reader = new StringReader(text))
-                    structure = new PdbStructureParser().Parse(reader);
-            }
-            catch (System.Exception exception)
-            {
-                Debug.LogError("Could not read the PDB file: " + exception.Message, this);
+            PdbSummary summary;
+            if (!TryRead(text, out structure, out summary))
                 return;
-            }
 
             if (structure.Bonds.Count == 0)
             {
@@ -82,21 +108,56 @@ namespace Foldfield
                 return;
             }
 
-            mesh = BuildMesh(structure);
-            mesh.hideFlags = HideFlags.HideAndDontSave;
-            GetComponent<MeshFilter>().sharedMesh = mesh;
+            ApplyMesh(structure, summary);
+        }
 
-            var renderer = GetComponent<MeshRenderer>();
-            runtimeMaterial = CreateMaterial();
-            if (runtimeMaterial == null)
+        bool TryRead(string text, out Structure structure, out PdbSummary summary)
+        {
+            structure = null;
+            summary = PdbSummary.Empty;
+            try
+            {
+                using (var reader = new StringReader(text))
+                    structure = new PdbStructureParser().Parse(reader);
+                using (var reader = new StringReader(text))
+                    summary = PdbSummaryReader.Read(reader);
+            }
+            catch (System.Exception exception)
+            {
+                Debug.LogError("Could not read the PDB file: " + exception.Message, this);
+                structure = null;
+                summary = PdbSummary.Empty;
+                return false;
+            }
+
+            return true;
+        }
+
+        void ApplyMesh(Structure structure, PdbSummary summary)
+        {
+            var next = BuildMesh(structure);
+            next.hideFlags = HideFlags.HideAndDontSave;
+            var previousMesh = mesh;
+            var previousMaterial = runtimeMaterial;
+            mesh = next;
+            GetComponent<MeshFilter>().sharedMesh = mesh;
+            Current = structure;
+            Summary = summary;
+
+            var material = CreateMaterial();
+            if (material == null)
             {
                 Debug.LogError("Wireframe material is missing. The molecule mesh was built but cannot be drawn.", this);
+                DestroyOwned(previousMesh);
                 return;
             }
 
-            runtimeMaterial.hideFlags = HideFlags.HideAndDontSave;
-            runtimeMaterial.SetFloat("_Width", widthMeters);
-            renderer.sharedMaterial = runtimeMaterial;
+            material.hideFlags = HideFlags.HideAndDontSave;
+            material.SetFloat("_Width", widthMeters);
+            GetComponent<MeshRenderer>().sharedMaterial = material;
+            runtimeMaterial = material;
+            DestroyOwned(previousMesh);
+            DestroyOwned(previousMaterial);
         }
 
         string LoadText()

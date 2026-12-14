@@ -26,6 +26,7 @@ namespace Foldfield
         [SerializeField] float maximumScale = 8f;
 
         ControllerGrip[] m_Grips;
+        MoleculeMenu m_Menu;
         Transform m_TrackingSpace;
         Transform m_Headset;
         BoxCollider m_Box;
@@ -49,6 +50,7 @@ namespace Foldfield
 
         void Start()
         {
+            m_Menu = GetComponent<MoleculeMenu>();
             m_HomePosition = transform.position;
             m_HomeRotation = transform.rotation;
             m_HomeScale = transform.localScale;
@@ -112,6 +114,9 @@ namespace Foldfield
             if (m_Grips == null || m_Box == null || m_Edges == null)
                 return;
 
+            if (m_Menu != null && m_Menu.IsOpen)
+                m_Menu.BeginRayFrame();
+
             var touching = false;
             var clicked = false;
             for (var i = 0; i < m_Grips.Length; i++)
@@ -119,24 +124,30 @@ namespace Foldfield
                 var grip = m_Grips[i];
                 if (!grip.IsTracked)
                 {
-                    grip.SetLineLength(RayLength);
+                    grip.SetAim(RayLength, Color.white);
                     grip.UpdateHold(false);
                     continue;
                 }
 
-                var hit = false;
                 var ray = new Ray(grip.transform.position, grip.transform.forward);
-                if (m_Box.Raycast(ray, out var raycastHit, RayLength))
+                var boxDistance = RayLength;
+                var hit = m_Box.Raycast(ray, out var raycastHit, RayLength);
+                if (hit)
+                    boxDistance = raycastHit.distance;
+
+                if (m_Menu != null && m_Menu.ClaimRay(ray, boxDistance, out var menuDistance, out var onRow))
                 {
-                    hit = true;
+                    grip.SetAim(menuDistance, onRow ? new Color(0.45f, 0.75f, 1f) : Color.white);
+                    grip.UpdateHold(false);
+                    continue;
+                }
+
+                grip.SetAim(hit ? boxDistance : RayLength, Color.white);
+                if (hit)
+                {
                     touching = true;
-                    grip.SetLineLength(raycastHit.distance);
                     if (grip.TriggerPressed || grip.GripPressed)
                         clicked = true;
-                }
-                else
-                {
-                    grip.SetLineLength(RayLength);
                 }
 
                 grip.UpdateHold(hit);
@@ -157,8 +168,12 @@ namespace Foldfield
 
             if (ResetClicked())
             {
-                ResetPose();
-                KeepHeadsetOutside();
+                if (m_Menu == null || !m_Menu.IsOpen)
+                {
+                    ResetPose();
+                    KeepHeadsetOutside();
+                }
+
                 return;
             }
 
@@ -187,6 +202,28 @@ namespace Foldfield
             var started = down && !m_ResetWasDown;
             m_ResetWasDown = down;
             return started;
+        }
+
+        public void RefreshBounds()
+        {
+            if (m_Edges != null)
+            {
+                m_Edges.Dispose();
+                m_Edges = null;
+            }
+
+            if (m_Box != null)
+            {
+                Destroy(m_Box);
+                m_Box = null;
+            }
+
+            PrepareTarget();
+        }
+
+        public void ResetToHome()
+        {
+            ResetPose();
         }
 
         void ResetPose()
@@ -402,6 +439,30 @@ namespace Foldfield
             return true;
         }
 
+        static Material PointerMaterial(Material source, Color color)
+        {
+            Material material;
+            if (source != null)
+            {
+                material = new Material(source);
+            }
+            else
+            {
+                var shader = Shader.Find("Universal Render Pipeline/Unlit");
+                if (shader == null)
+                    shader = Shader.Find("Unlit/Color");
+                if (shader == null)
+                    shader = Shader.Find("Sprites/Default");
+                material = new Material(shader);
+            }
+
+            material.hideFlags = HideFlags.HideAndDontSave;
+            material.color = color;
+            if (material.HasProperty("_BaseColor"))
+                material.SetColor("_BaseColor", color);
+            return material;
+        }
+
         ControllerGrip CreateRay(string handName, string pathPrefix, OVRInput.Controller controller)
         {
             var rayObject = new GameObject(handName + " Ray");
@@ -410,23 +471,51 @@ namespace Foldfield
             var line = rayObject.AddComponent<LineRenderer>();
             line.useWorldSpace = false;
             line.positionCount = 2;
-            line.SetPosition(0, Vector3.zero);
+            line.SetPosition(0, new Vector3(0f, 0f, 0.06f));
             line.SetPosition(1, new Vector3(0f, 0f, RayLength));
-            line.startWidth = 0.004f;
-            line.endWidth = 0.004f;
-            line.numCapVertices = 0;
+            line.startWidth = 0.014f;
+            line.endWidth = 0.008f;
+            line.alignment = LineAlignment.View;
+            line.numCapVertices = 4;
             line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             line.receiveShadows = false;
+            line.allowOcclusionWhenDynamic = false;
+            line.sortingOrder = 100;
             line.startColor = Color.white;
             line.endColor = Color.white;
-            if (rayMaterial != null)
-                line.sharedMaterial = rayMaterial;
-            else
+            var lineMaterial = PointerMaterial(rayMaterial, Color.white);
+            line.sharedMaterial = lineMaterial;
+            if (rayMaterial == null)
                 Debug.LogError("Structure Grab has no ray material, so the pointer line cannot be drawn.", this);
+
+            var cursor = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            cursor.name = "Cursor";
+            cursor.transform.SetParent(rayObject.transform, false);
+            cursor.transform.localScale = Vector3.one * 0.036f;
+            var cursorCollider = cursor.GetComponent<Collider>();
+            if (cursorCollider != null)
+            {
+                cursorCollider.enabled = false;
+                Destroy(cursorCollider);
+            }
+            var cursorMesh = cursor.GetComponent<MeshFilter>().mesh;
+            var cursorColors = new Color[cursorMesh.vertexCount];
+            for (var v = 0; v < cursorColors.Length; v++)
+                cursorColors[v] = Color.white;
+            cursorMesh.colors = cursorColors;
+
+            var cursorRenderer = cursor.GetComponent<MeshRenderer>();
+            cursorRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            cursorRenderer.receiveShadows = false;
+            cursorRenderer.allowOcclusionWhenDynamic = false;
+            cursorRenderer.sharedMaterial = PointerMaterial(rayMaterial, Color.white);
 
             var grip = rayObject.AddComponent<ControllerGrip>();
             grip.controller = controller;
             grip.line = line;
+            grip.lineMaterial = lineMaterial;
+            grip.cursor = cursor.transform;
+            grip.cursorMaterial = cursorRenderer.sharedMaterial;
             grip.Bind(pathPrefix);
             return grip;
         }
@@ -436,10 +525,14 @@ namespace Foldfield
     {
         public OVRInput.Controller controller;
         public LineRenderer line;
+        public Material lineMaterial;
+        public Transform cursor;
+        public Material cursorMaterial;
 
         InputAction m_Pointer;
         InputAction m_Grip;
         InputAction m_Trigger;
+        InputAction m_Stick;
         InputAction m_StickClick;
         bool m_GripWasPressed;
 
@@ -462,6 +555,10 @@ namespace Foldfield
             m_Trigger = new InputAction(type: InputActionType.Value);
             m_Trigger.AddBinding(pathPrefix + "/trigger");
             m_Trigger.Enable();
+
+            m_Stick = new InputAction(type: InputActionType.Value, expectedControlType: "Vector2");
+            m_Stick.AddBinding(pathPrefix + "/thumbstick");
+            m_Stick.Enable();
 
             m_StickClick = new InputAction(type: InputActionType.Button);
             m_StickClick.AddBinding(pathPrefix + "/thumbstickClicked");
@@ -487,6 +584,8 @@ namespace Foldfield
 
             if (line != null)
                 line.enabled = IsTracked;
+            if (cursor != null)
+                cursor.gameObject.SetActive(IsTracked);
         }
 
         public void UpdateHold(bool rayHitsBox)
@@ -512,6 +611,22 @@ namespace Foldfield
             get { return ButtonPressed(m_Trigger, OVRInput.Button.PrimaryIndexTrigger); }
         }
 
+        public Vector2 Thumbstick
+        {
+            get
+            {
+                var value = Vector2.zero;
+                if (m_Stick != null && m_Stick.controls.Count > 0)
+                    value = m_Stick.ReadValue<Vector2>();
+
+                var deviceStick = OVRInput.Get(OVRInput.Axis2D.PrimaryThumbstick, controller);
+                if (deviceStick.sqrMagnitude > value.sqrMagnitude)
+                    return deviceStick;
+
+                return value;
+            }
+        }
+
         public bool ThumbstickClicked
         {
             get
@@ -523,10 +638,32 @@ namespace Foldfield
             }
         }
 
-        public void SetLineLength(float length)
+        public void SetAim(float length, Color color)
         {
+            var end = Mathf.Max(length, 0.2f);
             if (line != null)
-                line.SetPosition(1, new Vector3(0f, 0f, length));
+            {
+                line.SetPosition(1, new Vector3(0f, 0f, end));
+                line.startColor = color;
+                line.endColor = color;
+            }
+
+            ApplyPointerColor(lineMaterial, color);
+
+            if (cursor != null)
+                cursor.localPosition = new Vector3(0f, 0f, end);
+
+            ApplyPointerColor(cursorMaterial, color);
+        }
+
+        static void ApplyPointerColor(Material material, Color color)
+        {
+            if (material == null)
+                return;
+
+            material.color = color;
+            if (material.HasProperty("_BaseColor"))
+                material.SetColor("_BaseColor", color);
         }
 
         bool ButtonPressed(InputAction action, OVRInput.Button button)
@@ -546,6 +683,8 @@ namespace Foldfield
                 m_Grip.Dispose();
             if (m_Trigger != null)
                 m_Trigger.Dispose();
+            if (m_Stick != null)
+                m_Stick.Dispose();
             if (m_StickClick != null)
                 m_StickClick.Dispose();
         }
@@ -565,13 +704,15 @@ namespace Foldfield
         static readonly int[] CornerA = { 0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3 };
         static readonly int[] CornerB = { 1, 2, 3, 0, 5, 6, 7, 4, 4, 5, 6, 7 };
 
+        readonly GameObject m_Object;
         readonly Mesh m_Mesh;
         readonly Material m_Material;
         readonly Color[] m_Colors;
         Color m_Color;
 
-        BoundsEdges(Mesh mesh, Material material, Color[] colors)
+        BoundsEdges(GameObject cage, Mesh mesh, Material material, Color[] colors)
         {
+            m_Object = cage;
             m_Mesh = mesh;
             m_Material = material;
             m_Colors = colors;
@@ -653,7 +794,7 @@ namespace Foldfield
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             renderer.receiveShadows = false;
 
-            return new BoundsEdges(mesh, material, colors) { m_Color = color };
+            return new BoundsEdges(cage, mesh, material, colors) { m_Color = color };
         }
 
         public void SetColor(Color color)
@@ -670,6 +811,8 @@ namespace Foldfield
 
         public void Dispose()
         {
+            if (m_Object != null)
+                UnityEngine.Object.Destroy(m_Object);
             if (m_Mesh != null)
                 UnityEngine.Object.Destroy(m_Mesh);
             if (m_Material != null)
