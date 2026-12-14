@@ -1,36 +1,37 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.XR;
-using UnityEngine.XR.Interaction.Toolkit;
-using UnityEngine.XR.Interaction.Toolkit.Inputs.Readers;
-using UnityEngine.XR.Interaction.Toolkit.Interactables;
-using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
 namespace Foldfield
 {
     /// <summary>
-    /// Lets a controller take hold of the wireframe.
-    /// The grip button grabs it, turning the controller rotates it, and the thumbstick scales it.
-    /// The ray uses the controller pointer pose, which points out the front of the controller.
+    /// Two-hand pose for the structure root.
+    /// A grip while the ray touches the box takes that hand. With both hands held,
+    /// the distance between the controllers scales the root and the line between them rotates it.
+    /// The structure stays where it is in the room.
     /// </summary>
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(-100)]
     [AddComponentMenu("Foldfield/Structure Grab")]
     public sealed class StructureGrab : MonoBehaviour
     {
-        const float ThumbstickDeadZone = 0.2f;
         const float RayLength = 8f;
+        const float MinimumHandSeparation = 0.05f;
 
         [SerializeField] Material rayMaterial;
-        [SerializeField] float zoomSpeed = 0.8f;
         [SerializeField] float minimumScale = 0.2f;
         [SerializeField] float maximumScale = 8f;
 
         ControllerGrip[] m_Grips;
-        XRGrabInteractable m_Grab;
         Transform m_TrackingSpace;
         BoxCollider m_Box;
         BoundsEdges m_Edges;
+
+        bool m_HasBaseline;
+        float m_BaselineDistance;
+        float m_BaselineScale;
+        Quaternion m_BaselineFrame;
+        Quaternion m_BaselineRotation;
 
         void Start()
         {
@@ -45,7 +46,6 @@ namespace Foldfield
             }
 
             m_TrackingSpace = rig.trackingSpace;
-            EnsureInteractionManager();
             m_Grips = new[]
             {
                 CreateRay("Left", "<XRController>{LeftHand}", OVRInput.Controller.LTouch),
@@ -61,8 +61,8 @@ namespace Foldfield
         void LateUpdate()
         {
             FollowControllers();
-            ApplyZoom();
-            ProbeBounds();
+            UpdateHands();
+            ApplyTwoHandPose();
         }
 
         void OnDestroy()
@@ -86,27 +86,9 @@ namespace Foldfield
                 m_Grips[i].Follow(m_TrackingSpace);
         }
 
-        void ApplyZoom()
+        void UpdateHands()
         {
-            if (m_Grab == null || !m_Grab.isSelected)
-                return;
-
-            var grip = m_Grab.interactorsSelecting[0].transform.GetComponent<ControllerGrip>();
-            if (grip == null)
-                return;
-
-            var stick = grip.Thumbstick.y;
-            if (Mathf.Abs(stick) < ThumbstickDeadZone)
-                return;
-
-            var scale = transform.localScale.x * (1f + stick * zoomSpeed * Time.deltaTime);
-            scale = Mathf.Clamp(scale, minimumScale, maximumScale);
-            transform.localScale = new Vector3(scale, scale, scale);
-        }
-
-        void ProbeBounds()
-        {
-            if (m_Edges == null || m_Grips == null || m_Box == null)
+            if (m_Grips == null || m_Box == null || m_Edges == null)
                 return;
 
             var touching = false;
@@ -117,12 +99,15 @@ namespace Foldfield
                 if (!grip.IsTracked)
                 {
                     grip.SetLineLength(RayLength);
+                    grip.UpdateHold(false);
                     continue;
                 }
 
+                var hit = false;
                 var ray = new Ray(grip.transform.position, grip.transform.forward);
                 if (m_Box.Raycast(ray, out var raycastHit, RayLength))
                 {
+                    hit = true;
                     touching = true;
                     grip.SetLineLength(raycastHit.distance);
                     if (grip.TriggerPressed || grip.GripPressed)
@@ -132,6 +117,8 @@ namespace Foldfield
                 {
                     grip.SetLineLength(RayLength);
                 }
+
+                grip.UpdateHold(hit);
             }
 
             if (clicked)
@@ -142,9 +129,72 @@ namespace Foldfield
                 m_Edges.SetColor(new Color(0.05f, 1f, 0.25f));
         }
 
+        void ApplyTwoHandPose()
+        {
+            if (!BothHandsReady())
+            {
+                m_HasBaseline = false;
+                return;
+            }
+
+            var left = m_Grips[0].transform;
+            var right = m_Grips[1].transform;
+            var between = right.position - left.position;
+            var distance = between.magnitude;
+
+            if (!m_HasBaseline)
+            {
+                if (!TryHandFrame(left, right, between, out var startFrame))
+                    return;
+
+                m_BaselineDistance = distance;
+                m_BaselineFrame = startFrame;
+                m_BaselineRotation = transform.rotation;
+                m_BaselineScale = transform.localScale.x;
+                m_HasBaseline = true;
+            }
+
+            var scale = m_BaselineScale * (distance / m_BaselineDistance);
+            scale = Mathf.Clamp(scale, minimumScale, maximumScale);
+            transform.localScale = new Vector3(scale, scale, scale);
+
+            if (!TryHandFrame(left, right, between, out var frame))
+                return;
+
+            var delta = frame * Quaternion.Inverse(m_BaselineFrame);
+            transform.rotation = delta * m_BaselineRotation;
+        }
+
+        bool BothHandsReady()
+        {
+            return m_Grips != null
+                && m_Grips.Length >= 2
+                && m_Grips[0].IsHolding
+                && m_Grips[0].IsTracked
+                && m_Grips[1].IsHolding
+                && m_Grips[1].IsTracked;
+        }
+
+        static bool TryHandFrame(Transform left, Transform right, Vector3 between, out Quaternion frame)
+        {
+            frame = Quaternion.identity;
+            if (between.sqrMagnitude < MinimumHandSeparation * MinimumHandSeparation)
+                return false;
+
+            var axis = between.normalized;
+            var up = Vector3.Slerp(left.up, right.up, 0.5f);
+            up = Vector3.ProjectOnPlane(up, axis);
+            if (up.sqrMagnitude < 0.0001f)
+                return false;
+
+            frame = Quaternion.LookRotation(axis, up.normalized);
+            return true;
+        }
+
         bool PrepareTarget()
         {
-            var filter = GetComponent<MeshFilter>();
+            var view = GetComponentInChildren<WireframeView>();
+            var filter = view != null ? view.GetComponent<MeshFilter>() : null;
             if (filter == null || filter.sharedMesh == null)
             {
                 Debug.LogError("Structure Grab needs the wireframe mesh before it can be held.", this);
@@ -157,51 +207,20 @@ namespace Foldfield
             m_Box = gameObject.AddComponent<BoxCollider>();
             m_Box.center = bounds.center;
             m_Box.size = bounds.size;
-            m_Edges = BoundsEdges.Create(transform, m_Box, GetComponent<MeshRenderer>().sharedMaterial);
+            m_Edges = BoundsEdges.Create(transform, m_Box, view.GetComponent<MeshRenderer>().sharedMaterial);
             Debug.Log(
                 "Structure bounds cage is "
                 + m_Box.size.x.ToString("F2") + " by "
                 + m_Box.size.y.ToString("F2") + " by "
                 + m_Box.size.z.ToString("F2") + " meters.",
                 this);
-
-            var body = gameObject.AddComponent<Rigidbody>();
-            body.isKinematic = true;
-            body.useGravity = false;
-
-            m_Grab = gameObject.AddComponent<XRGrabInteractable>();
-            m_Grab.movementType = XRBaseInteractable.MovementType.Instantaneous;
-            m_Grab.trackPosition = false;
-            m_Grab.trackRotation = true;
-            m_Grab.trackScale = false;
-            m_Grab.throwOnDetach = false;
-            m_Grab.forceGravityOnDetach = false;
-            m_Grab.useDynamicAttach = true;
             return true;
-        }
-
-        static void EnsureInteractionManager()
-        {
-            if (FindAnyObjectByType<XRInteractionManager>() != null)
-                return;
-
-            var managerObject = new GameObject("Interaction Manager");
-            managerObject.AddComponent<XRInteractionManager>();
         }
 
         ControllerGrip CreateRay(string handName, string pathPrefix, OVRInput.Controller controller)
         {
             var rayObject = new GameObject(handName + " Ray");
             rayObject.transform.SetParent(m_TrackingSpace, false);
-
-            var ray = rayObject.AddComponent<XRRayInteractor>();
-            ray.selectInput.inputSourceMode = XRInputButtonReader.InputSourceMode.ManualValue;
-            ray.maxRaycastDistance = RayLength;
-            ray.lineType = XRRayInteractor.LineType.StraightLine;
-            ray.enableUIInteraction = false;
-            ray.manipulateAttachTransform = false;
-            ray.raycastTriggerInteraction = QueryTriggerInteraction.Collide;
-            ray.rayOriginTransform = rayObject.transform;
 
             var line = rayObject.AddComponent<LineRenderer>();
             line.useWorldSpace = false;
@@ -222,7 +241,6 @@ namespace Foldfield
 
             var grip = rayObject.AddComponent<ControllerGrip>();
             grip.controller = controller;
-            grip.ray = ray;
             grip.line = line;
             grip.Bind(pathPrefix);
             return grip;
@@ -232,26 +250,16 @@ namespace Foldfield
     public sealed class ControllerGrip : MonoBehaviour
     {
         public OVRInput.Controller controller;
-        public XRRayInteractor ray;
         public LineRenderer line;
 
         InputAction m_Pointer;
         InputAction m_Grip;
         InputAction m_Trigger;
-        InputAction m_Stick;
+        bool m_GripWasPressed;
 
         public bool IsTracked { get; private set; }
 
-        public Vector2 Thumbstick
-        {
-            get
-            {
-                if (m_Stick != null && m_Stick.controls.Count > 0)
-                    return m_Stick.ReadValue<Vector2>();
-
-                return OVRInput.Get(OVRInput.Axis2D.PrimaryThumbstick, controller);
-            }
-        }
+        public bool IsHolding { get; private set; }
 
         public void Bind(string pathPrefix)
         {
@@ -266,10 +274,6 @@ namespace Foldfield
             m_Trigger = new InputAction(type: InputActionType.Value);
             m_Trigger.AddBinding(pathPrefix + "/trigger");
             m_Trigger.Enable();
-
-            m_Stick = new InputAction(type: InputActionType.Value, expectedControlType: "Vector2");
-            m_Stick.AddBinding(pathPrefix + "/thumbstick");
-            m_Stick.Enable();
         }
 
         public void Follow(Transform trackingSpace)
@@ -291,16 +295,17 @@ namespace Foldfield
 
             if (line != null)
                 line.enabled = IsTracked;
+        }
 
-            if (ray == null)
-                return;
-
-            ray.enabled = IsTracked;
-            if (!IsTracked)
-                return;
-
+        public void UpdateHold(bool rayHitsBox)
+        {
             var pressed = GripPressed;
-            ray.selectInput.QueueManualState(pressed, pressed ? 1f : 0f);
+            if (!pressed)
+                IsHolding = false;
+            else if (!m_GripWasPressed && rayHitsBox && IsTracked)
+                IsHolding = true;
+
+            m_GripWasPressed = pressed;
         }
 
         public bool GripPressed
@@ -336,8 +341,6 @@ namespace Foldfield
                 m_Grip.Dispose();
             if (m_Trigger != null)
                 m_Trigger.Dispose();
-            if (m_Stick != null)
-                m_Stick.Dispose();
         }
 
         const float GripPressedAmount = 0.55f;
