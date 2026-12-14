@@ -5,10 +5,10 @@ using UnityEngine.InputSystem.XR;
 namespace Foldfield
 {
     /// <summary>
-    /// Two-hand pose for the structure root.
-    /// A grip while the ray touches the box takes that hand. With both hands held,
+    /// Pose for the structure root.
+    /// A grip while the ray touches the box takes that hand.
+    /// One hand slides the root with the controller. With both hands held,
     /// the distance between the controllers scales the root and the line between them rotates it.
-    /// The structure stays where it is in the room.
     /// </summary>
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(-100)]
@@ -19,6 +19,7 @@ namespace Foldfield
         const float MinimumHandSeparation = 0.05f;
 
         [SerializeField] Material rayMaterial;
+        [SerializeField] float translateSpeed = 2.5f;
         [SerializeField] float minimumScale = 0.2f;
         [SerializeField] float maximumScale = 8f;
 
@@ -32,6 +33,11 @@ namespace Foldfield
         float m_BaselineScale;
         Quaternion m_BaselineFrame;
         Quaternion m_BaselineRotation;
+
+        ControllerGrip m_TranslateHand;
+        bool m_HasTranslateBaseline;
+        Vector3 m_TranslateHandOrigin;
+        Vector3 m_TranslateStructureOrigin;
 
         void Start()
         {
@@ -62,7 +68,7 @@ namespace Foldfield
         {
             FollowControllers();
             UpdateHands();
-            ApplyTwoHandPose();
+            ApplyPose();
         }
 
         void OnDestroy()
@@ -127,6 +133,96 @@ namespace Foldfield
                 m_Edges.SetColor(new Color(1f, 0.85f, 0.05f));
             else
                 m_Edges.SetColor(new Color(0.05f, 1f, 0.25f));
+        }
+
+        void ApplyPose()
+        {
+            if (m_Grips == null)
+                return;
+
+            if (HeldCount() >= 2)
+            {
+                ClearTranslate();
+                ApplyTwoHandPose();
+                return;
+            }
+
+            m_HasBaseline = false;
+            ApplyTranslate();
+        }
+
+        void ApplyTranslate()
+        {
+            var hand = SoleHeldHand();
+            if (hand == null)
+            {
+                ClearTranslate();
+                return;
+            }
+
+            if (m_TranslateHand != hand)
+            {
+                if (!hand.HoldStartedThisFrame)
+                {
+                    ClearTranslate();
+                    return;
+                }
+
+                m_TranslateHand = hand;
+                m_HasTranslateBaseline = false;
+            }
+
+            if (!hand.IsTracked)
+            {
+                m_HasTranslateBaseline = false;
+                return;
+            }
+
+            if (!m_HasTranslateBaseline)
+            {
+                m_TranslateHandOrigin = hand.transform.position;
+                m_TranslateStructureOrigin = transform.position;
+                m_HasTranslateBaseline = true;
+                return;
+            }
+
+            var moved = (hand.transform.position - m_TranslateHandOrigin) * translateSpeed;
+            transform.position = m_TranslateStructureOrigin + moved;
+        }
+
+        void ClearTranslate()
+        {
+            m_TranslateHand = null;
+            m_HasTranslateBaseline = false;
+        }
+
+        int HeldCount()
+        {
+            var count = 0;
+            for (var i = 0; i < m_Grips.Length; i++)
+            {
+                if (m_Grips[i].IsHolding)
+                    count++;
+            }
+
+            return count;
+        }
+
+        ControllerGrip SoleHeldHand()
+        {
+            ControllerGrip hand = null;
+            for (var i = 0; i < m_Grips.Length; i++)
+            {
+                if (!m_Grips[i].IsHolding)
+                    continue;
+
+                if (hand != null)
+                    return null;
+
+                hand = m_Grips[i];
+            }
+
+            return hand;
         }
 
         void ApplyTwoHandPose()
@@ -261,6 +357,8 @@ namespace Foldfield
 
         public bool IsHolding { get; private set; }
 
+        public bool HoldStartedThisFrame { get; private set; }
+
         public void Bind(string pathPrefix)
         {
             m_Pointer = new InputAction(type: InputActionType.Value, expectedControlType: "Pose");
@@ -299,6 +397,7 @@ namespace Foldfield
 
         public void UpdateHold(bool rayHitsBox)
         {
+            var wasHolding = IsHolding;
             var pressed = GripPressed;
             if (!pressed)
                 IsHolding = false;
@@ -306,6 +405,7 @@ namespace Foldfield
                 IsHolding = true;
 
             m_GripWasPressed = pressed;
+            HoldStartedThisFrame = IsHolding && !wasHolding;
         }
 
         public bool GripPressed
