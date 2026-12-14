@@ -9,6 +9,7 @@ namespace Foldfield
     /// A grip while the ray touches the box takes that hand.
     /// One hand slides the root with the controller. With both hands held,
     /// the distance between the controllers scales the root and the line between them rotates it.
+    /// The headset stays outside the box. Both thumbstick clicks restore the launch pose.
     /// </summary>
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(-100)]
@@ -17,6 +18,7 @@ namespace Foldfield
     {
         const float RayLength = 8f;
         const float MinimumHandSeparation = 0.05f;
+        const float HeadsetMargin = 0.25f;
 
         [SerializeField] Material rayMaterial;
         [SerializeField] float translateSpeed = 2.5f;
@@ -25,8 +27,14 @@ namespace Foldfield
 
         ControllerGrip[] m_Grips;
         Transform m_TrackingSpace;
+        Transform m_Headset;
         BoxCollider m_Box;
         BoundsEdges m_Edges;
+
+        Vector3 m_HomePosition;
+        Quaternion m_HomeRotation;
+        Vector3 m_HomeScale;
+        bool m_ResetWasDown;
 
         bool m_HasBaseline;
         float m_BaselineDistance;
@@ -41,6 +49,10 @@ namespace Foldfield
 
         void Start()
         {
+            m_HomePosition = transform.position;
+            m_HomeRotation = transform.rotation;
+            m_HomeScale = transform.localScale;
+
             if (!PrepareTarget())
                 return;
 
@@ -52,6 +64,9 @@ namespace Foldfield
             }
 
             m_TrackingSpace = rig.trackingSpace;
+            m_Headset = rig.centerEyeAnchor;
+            if (m_Headset == null)
+                Debug.LogError("Structure Grab could not find the headset.", this);
             m_Grips = new[]
             {
                 CreateRay("Left", "<XRController>{LeftHand}", OVRInput.Controller.LTouch),
@@ -140,24 +155,56 @@ namespace Foldfield
             if (m_Grips == null)
                 return;
 
-            if (HeldCount() >= 2)
+            if (ResetClicked())
             {
-                ClearTranslate();
-                ApplyTwoHandPose();
+                ResetPose();
+                KeepHeadsetOutside();
                 return;
             }
 
-            m_HasBaseline = false;
-            ApplyTranslate();
+            var posed = false;
+            if (HeldCount() >= 2)
+            {
+                ClearTranslate();
+                posed = ApplyTwoHandPose();
+            }
+            else
+            {
+                m_HasBaseline = false;
+                posed = ApplyTranslate();
+            }
+
+            if (posed && KeepHeadsetOutside() && m_TranslateHand != null)
+            {
+                var moved = (m_TranslateHand.transform.position - m_TranslateHandOrigin) * translateSpeed;
+                m_TranslateStructureOrigin = transform.position - moved;
+            }
         }
 
-        void ApplyTranslate()
+        bool ResetClicked()
+        {
+            var down = m_Grips[0].ThumbstickClicked && m_Grips[1].ThumbstickClicked;
+            var started = down && !m_ResetWasDown;
+            m_ResetWasDown = down;
+            return started;
+        }
+
+        void ResetPose()
+        {
+            ClearTranslate();
+            m_HasBaseline = false;
+            transform.position = m_HomePosition;
+            transform.rotation = m_HomeRotation;
+            transform.localScale = m_HomeScale;
+        }
+
+        bool ApplyTranslate()
         {
             var hand = SoleHeldHand();
             if (hand == null)
             {
                 ClearTranslate();
-                return;
+                return false;
             }
 
             if (m_TranslateHand != hand)
@@ -165,7 +212,7 @@ namespace Foldfield
                 if (!hand.HoldStartedThisFrame)
                 {
                     ClearTranslate();
-                    return;
+                    return false;
                 }
 
                 m_TranslateHand = hand;
@@ -175,7 +222,7 @@ namespace Foldfield
             if (!hand.IsTracked)
             {
                 m_HasTranslateBaseline = false;
-                return;
+                return false;
             }
 
             if (!m_HasTranslateBaseline)
@@ -183,11 +230,14 @@ namespace Foldfield
                 m_TranslateHandOrigin = hand.transform.position;
                 m_TranslateStructureOrigin = transform.position;
                 m_HasTranslateBaseline = true;
-                return;
+            }
+            else
+            {
+                var moved = (hand.transform.position - m_TranslateHandOrigin) * translateSpeed;
+                transform.position = m_TranslateStructureOrigin + moved;
             }
 
-            var moved = (hand.transform.position - m_TranslateHandOrigin) * translateSpeed;
-            transform.position = m_TranslateStructureOrigin + moved;
+            return true;
         }
 
         void ClearTranslate()
@@ -225,12 +275,12 @@ namespace Foldfield
             return hand;
         }
 
-        void ApplyTwoHandPose()
+        bool ApplyTwoHandPose()
         {
             if (!BothHandsReady())
             {
                 m_HasBaseline = false;
-                return;
+                return false;
             }
 
             var left = m_Grips[0].transform;
@@ -241,7 +291,7 @@ namespace Foldfield
             if (!m_HasBaseline)
             {
                 if (!TryHandFrame(left, right, between, out var startFrame))
-                    return;
+                    return false;
 
                 m_BaselineDistance = distance;
                 m_BaselineFrame = startFrame;
@@ -255,10 +305,11 @@ namespace Foldfield
             transform.localScale = new Vector3(scale, scale, scale);
 
             if (!TryHandFrame(left, right, between, out var frame))
-                return;
+                return true;
 
             var delta = frame * Quaternion.Inverse(m_BaselineFrame);
             transform.rotation = delta * m_BaselineRotation;
+            return true;
         }
 
         bool BothHandsReady()
@@ -285,6 +336,44 @@ namespace Foldfield
 
             frame = Quaternion.LookRotation(axis, up.normalized);
             return true;
+        }
+
+        bool KeepHeadsetOutside()
+        {
+            if (m_Box == null || m_Headset == null)
+                return false;
+
+            var scale = Mathf.Abs(transform.localScale.x);
+            if (scale < 0.00001f)
+                return false;
+
+            var delta = transform.InverseTransformPoint(m_Headset.position) - m_Box.center;
+            var margin = HeadsetMargin / scale;
+            var half = m_Box.size * 0.5f + new Vector3(margin, margin, margin);
+            var penetrationX = half.x - Mathf.Abs(delta.x);
+            var penetrationY = half.y - Mathf.Abs(delta.y);
+            var penetrationZ = half.z - Mathf.Abs(delta.z);
+            if (penetrationX <= 0.0005f || penetrationY <= 0.0005f || penetrationZ <= 0.0005f)
+                return false;
+
+            var correction = Vector3.zero;
+            if (penetrationX <= penetrationY && penetrationX <= penetrationZ)
+                correction.x = FaceSign(delta.x) * penetrationX;
+            else if (penetrationY <= penetrationZ)
+                correction.y = FaceSign(delta.y) * penetrationY;
+            else
+                correction.z = FaceSign(delta.z) * penetrationZ;
+
+            transform.position -= transform.TransformVector(correction);
+            return true;
+        }
+
+        static float FaceSign(float delta)
+        {
+            if (delta < 0f)
+                return -1f;
+
+            return 1f;
         }
 
         bool PrepareTarget()
@@ -351,6 +440,7 @@ namespace Foldfield
         InputAction m_Pointer;
         InputAction m_Grip;
         InputAction m_Trigger;
+        InputAction m_StickClick;
         bool m_GripWasPressed;
 
         public bool IsTracked { get; private set; }
@@ -372,6 +462,10 @@ namespace Foldfield
             m_Trigger = new InputAction(type: InputActionType.Value);
             m_Trigger.AddBinding(pathPrefix + "/trigger");
             m_Trigger.Enable();
+
+            m_StickClick = new InputAction(type: InputActionType.Button);
+            m_StickClick.AddBinding(pathPrefix + "/thumbstickClicked");
+            m_StickClick.Enable();
         }
 
         public void Follow(Transform trackingSpace)
@@ -418,6 +512,17 @@ namespace Foldfield
             get { return ButtonPressed(m_Trigger, OVRInput.Button.PrimaryIndexTrigger); }
         }
 
+        public bool ThumbstickClicked
+        {
+            get
+            {
+                if (m_StickClick != null && m_StickClick.IsPressed())
+                    return true;
+
+                return OVRInput.Get(OVRInput.Button.PrimaryThumbstick, controller);
+            }
+        }
+
         public void SetLineLength(float length)
         {
             if (line != null)
@@ -441,6 +546,8 @@ namespace Foldfield
                 m_Grip.Dispose();
             if (m_Trigger != null)
                 m_Trigger.Dispose();
+            if (m_StickClick != null)
+                m_StickClick.Dispose();
         }
 
         const float GripPressedAmount = 0.55f;
