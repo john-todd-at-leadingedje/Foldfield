@@ -1,18 +1,26 @@
 using System.Collections;
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 
 namespace Foldfield.Tests
 {
-    public sealed class StructureGrabPoseTests
+    public sealed class StructureGrabPoseTests : IPrebuildSetup, IPostBuildCleanup
     {
+        public void Setup()
+        {
+            PlayModeScene.DisableXrStartup();
+        }
+
+        public void Cleanup()
+        {
+            PlayModeScene.RestoreXrStartup();
+        }
+
         [UnitySetUp]
         public IEnumerator SetUp()
         {
-            yield return SceneManager.LoadSceneAsync("SampleScene");
-            yield return null;
+            yield return PlayModeScene.Load();
         }
 
         [UnityTest]

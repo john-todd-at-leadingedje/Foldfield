@@ -1,20 +1,28 @@
 using System.Collections;
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 using UnityEngine.UIElements.TestFramework;
 
 namespace Foldfield.Tests
 {
-    public sealed class MoleculeMenuUiTests : RuntimeUITestFixture
+    public sealed class MoleculeMenuUiTests : RuntimeUITestFixture, IPrebuildSetup, IPostBuildCleanup
     {
+        public void Setup()
+        {
+            PlayModeScene.DisableXrStartup();
+        }
+
+        public void Cleanup()
+        {
+            PlayModeScene.RestoreXrStartup();
+        }
+
         [UnitySetUp]
         public IEnumerator SetUp()
         {
-            yield return SceneManager.LoadSceneAsync("SampleScene");
-            yield return null;
+            yield return PlayModeScene.Load();
             RecreatePanel();
         }
 
