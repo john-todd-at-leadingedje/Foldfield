@@ -58,7 +58,6 @@ jobs:
           unityVersion: auto
           testMode: ${{ matrix.testMode }}
           artifactsPath: unity-test-results/${{ matrix.testMode }}
-          coverageEnabled: false
           githubToken: ${{ secrets.GITHUB_TOKEN }}
           checkName: Unity ${{ matrix.testMode }} results
 
