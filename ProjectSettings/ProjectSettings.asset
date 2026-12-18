@@ -153,6 +153,8 @@ PlayerSettings:
   preloadedAssets:
   - {fileID: 11400000, guid: 73c67da9391f1f6489c3e7ded629cf61, type: 2}
   - {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
+  - {fileID: -4749684181759341239, guid: 21720d831da38c946ae9ed829e9a973c, type: 2}
+  - {fileID: 1652677423316090373, guid: d14374cfd4f825941b7eb1a50d870621, type: 2}
   metroInputSource: 0
   wsaTransparentSwapchain: 0
   xboxOneDisableKinectGpuReservation: 1
@@ -825,7 +827,8 @@ PlayerSettings:
   scriptingRuntimeVersion: 1
   gcIncremental: 1
   gcWBarrierValidation: 0
-  managedCodeVariant: {}
+  managedCodeVariant:
+    Android: 3
   apiCompatibilityLevelPerPlatform: {}
   editorAssembliesCompatibilityLevel: 1
   m_RenderingPath: 1
