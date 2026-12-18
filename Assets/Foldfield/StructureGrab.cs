@@ -17,7 +17,6 @@ namespace Foldfield
     public sealed class StructureGrab : MonoBehaviour
     {
         const float RayLength = 8f;
-        const float MinimumHandSeparation = 0.05f;
         const float HeadsetMargin = 0.25f;
 
         [SerializeField] Material rayMaterial;
@@ -337,16 +336,24 @@ namespace Foldfield
                 m_HasBaseline = true;
             }
 
-            var scale = m_BaselineScale * (distance / m_BaselineDistance);
-            scale = Mathf.Clamp(scale, minimumScale, maximumScale);
+            var scale = TwoHandPose.Scale(m_BaselineScale, m_BaselineDistance, distance, minimumScale, maximumScale);
             transform.localScale = new Vector3(scale, scale, scale);
 
             if (!TryHandFrame(left, right, between, out var frame))
                 return true;
 
-            var delta = frame * Quaternion.Inverse(m_BaselineFrame);
-            transform.rotation = delta * m_BaselineRotation;
+            transform.rotation = TwoHandPose.Rotate(m_BaselineFrame, frame, m_BaselineRotation);
             return true;
+        }
+
+        internal ControllerGrip[] GripsForTests
+        {
+            get { return m_Grips; }
+        }
+
+        internal bool ApplyTwoHandPoseForTests()
+        {
+            return ApplyTwoHandPose();
         }
 
         bool BothHandsReady()
@@ -361,18 +368,7 @@ namespace Foldfield
 
         static bool TryHandFrame(Transform left, Transform right, Vector3 between, out Quaternion frame)
         {
-            frame = Quaternion.identity;
-            if (between.sqrMagnitude < MinimumHandSeparation * MinimumHandSeparation)
-                return false;
-
-            var axis = between.normalized;
-            var up = Vector3.Slerp(left.up, right.up, 0.5f);
-            up = Vector3.ProjectOnPlane(up, axis);
-            if (up.sqrMagnitude < 0.0001f)
-                return false;
-
-            frame = Quaternion.LookRotation(axis, up.normalized);
-            return true;
+            return TwoHandPose.TryFrame(left.up, right.up, between, out frame);
         }
 
         bool KeepHeadsetOutside()
@@ -537,6 +533,12 @@ namespace Foldfield
         bool m_GripWasPressed;
 
         public bool IsTracked { get; private set; }
+
+        internal void HoldForTests()
+        {
+            IsTracked = true;
+            IsHolding = true;
+        }
 
         public bool IsHolding { get; private set; }
 
