@@ -41,5 +41,32 @@ namespace Foldfield
                 return Vector2.zero;
             }
         }
+
+        public static bool TryGetLocalPose(
+            OVRInput.Controller controller,
+            out Vector3 position,
+            out Quaternion rotation)
+        {
+            position = Vector3.zero;
+            rotation = Quaternion.identity;
+            if (s_missing)
+                return false;
+
+            try
+            {
+                if (!OVRInput.GetControllerPositionTracked(controller)
+                    && !OVRInput.GetControllerPositionValid(controller))
+                    return false;
+
+                position = OVRInput.GetLocalControllerPosition(controller);
+                rotation = OVRInput.GetLocalControllerRotation(controller);
+                return true;
+            }
+            catch (System.DllNotFoundException)
+            {
+                s_missing = true;
+                return false;
+            }
+        }
     }
 }

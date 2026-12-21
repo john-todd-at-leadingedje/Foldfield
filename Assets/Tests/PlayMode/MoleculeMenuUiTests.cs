@@ -95,6 +95,7 @@ namespace Foldfield.Tests
             Assert.That(menu.IsOpen, Is.False);
             Assert.That(Vector3.Distance(grab.transform.position, home), Is.LessThan(0.001f));
             Assert.That(grab.transform.localScale.x, Is.EqualTo(1f).Within(0.001f));
+            Assert.That(grab.GetComponents<BoxCollider>().Length, Is.EqualTo(1));
         }
 
         [UnityTest]

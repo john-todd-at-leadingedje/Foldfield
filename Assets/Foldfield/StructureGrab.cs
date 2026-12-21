@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
 using UnityEngine.InputSystem.XR;
 
 namespace Foldfield
@@ -124,7 +125,7 @@ namespace Foldfield
                 if (!grip.IsTracked)
                 {
                     grip.SetAim(RayLength, Color.white);
-                    grip.UpdateHold(false);
+                    grip.CancelHold();
                     continue;
                 }
 
@@ -137,7 +138,7 @@ namespace Foldfield
                 if (m_Menu != null && m_Menu.ClaimRay(ray, boxDistance, out var menuDistance, out var onRow))
                 {
                     grip.SetAim(menuDistance, onRow ? new Color(0.45f, 0.75f, 1f) : Color.white);
-                    grip.UpdateHold(false);
+                    grip.CancelHold();
                     continue;
                 }
 
@@ -211,17 +212,12 @@ namespace Foldfield
                 m_Edges = null;
             }
 
-            if (m_Box != null)
-            {
-                Destroy(m_Box);
-                m_Box = null;
-            }
-
             PrepareTarget();
         }
 
         public void ResetToHome()
         {
+            ReleaseHolds();
             ResetPose();
         }
 
@@ -232,6 +228,15 @@ namespace Foldfield
             transform.position = m_HomePosition;
             transform.rotation = m_HomeRotation;
             transform.localScale = m_HomeScale;
+        }
+
+        void ReleaseHolds()
+        {
+            if (m_Grips == null)
+                return;
+
+            for (var i = 0; i < m_Grips.Length; i++)
+                m_Grips[i].CancelHold();
         }
 
         bool ApplyTranslate()
@@ -422,7 +427,11 @@ namespace Foldfield
             var bounds = filter.sharedMesh.bounds;
             bounds.Expand(0.05f);
 
-            m_Box = gameObject.AddComponent<BoxCollider>();
+            if (m_Box == null)
+                m_Box = GetComponent<BoxCollider>();
+            if (m_Box == null)
+                m_Box = gameObject.AddComponent<BoxCollider>();
+
             m_Box.center = bounds.center;
             m_Box.size = bounds.size;
             m_Edges = BoundsEdges.Create(transform, m_Box, view.GetComponent<MeshRenderer>().sharedMaterial);
@@ -570,18 +579,29 @@ namespace Foldfield
         public void Follow(Transform trackingSpace)
         {
             IsTracked = false;
-            if (m_Pointer != null && m_Pointer.controls.Count > 0)
+            var position = Vector3.zero;
+            var rotation = Quaternion.identity;
+
+            if (TryReadPointerPose(out var pose, out var deviceTracked))
             {
-                var pose = m_Pointer.ReadValue<PoseState>();
-                IsTracked = pose.isTracked || (int)pose.trackingState != 0;
+                IsTracked = pose.isTracked || (int)pose.trackingState != 0 || deviceTracked;
                 if (IsTracked)
                 {
-                    if (transform.parent != trackingSpace)
-                        transform.SetParent(trackingSpace, false);
-
-                    transform.localPosition = pose.position;
-                    transform.localRotation = pose.rotation;
+                    position = pose.position;
+                    rotation = pose.rotation;
                 }
+            }
+
+            if (!IsTracked && OvrInput.TryGetLocalPose(controller, out position, out rotation))
+                IsTracked = true;
+
+            if (IsTracked)
+            {
+                if (transform.parent != trackingSpace)
+                    transform.SetParent(trackingSpace, false);
+
+                transform.localPosition = position;
+                transform.localRotation = rotation;
             }
 
             if (line != null)
@@ -594,13 +614,20 @@ namespace Foldfield
         {
             var wasHolding = IsHolding;
             var pressed = GripPressed;
-            if (!pressed)
+            if (!pressed || !IsTracked)
                 IsHolding = false;
-            else if (!m_GripWasPressed && rayHitsBox && IsTracked)
+            else if (!m_GripWasPressed && rayHitsBox)
                 IsHolding = true;
 
             m_GripWasPressed = pressed;
             HoldStartedThisFrame = IsHolding && !wasHolding;
+        }
+
+        public void CancelHold()
+        {
+            IsHolding = false;
+            HoldStartedThisFrame = false;
+            m_GripWasPressed = GripPressed;
         }
 
         public bool GripPressed
@@ -619,7 +646,7 @@ namespace Foldfield
             {
                 var value = Vector2.zero;
                 if (m_Stick != null && m_Stick.controls.Count > 0)
-                    value = m_Stick.ReadValue<Vector2>();
+                    value = ReadVector2(m_Stick);
 
                 var deviceStick = OvrInput.Get(OVRInput.Axis2D.PrimaryThumbstick, controller);
                 if (deviceStick.sqrMagnitude > value.sqrMagnitude)
@@ -668,13 +695,85 @@ namespace Foldfield
                 material.SetColor("_BaseColor", color);
         }
 
+        bool TryReadPointerPose(out PoseState pose, out bool deviceTracked)
+        {
+            pose = default;
+            deviceTracked = false;
+            if (m_Pointer == null)
+                return false;
+
+            InputControl<PoseState> chosen = null;
+            for (var i = 0; i < m_Pointer.controls.Count; i++)
+            {
+                var poseControl = m_Pointer.controls[i] as InputControl<PoseState>;
+                if (poseControl == null)
+                    continue;
+
+                var candidate = poseControl.ReadValue();
+                var trackedDevice = poseControl.device as TrackedDevice;
+                var tracked = candidate.isTracked
+                    || (int)candidate.trackingState != 0
+                    || (trackedDevice != null && trackedDevice.isTracked.isPressed);
+                if (chosen == null || tracked)
+                {
+                    chosen = poseControl;
+                    pose = candidate;
+                    deviceTracked = trackedDevice != null
+                        && (trackedDevice.isTracked.isPressed || trackedDevice.trackingState.ReadValue() != 0);
+                    if (tracked)
+                        return true;
+                }
+            }
+
+            return chosen != null;
+        }
+
+        static float ReadFloat(InputAction action)
+        {
+            if (action == null)
+                return 0f;
+
+            var amount = 0f;
+            for (var i = 0; i < action.controls.Count; i++)
+            {
+                var control = action.controls[i];
+                float value;
+                if (control is AxisControl axis)
+                    value = axis.ReadValue();
+                else if (control is ButtonControl button)
+                    value = button.ReadValue();
+                else
+                    continue;
+
+                if (value > amount)
+                    amount = value;
+            }
+
+            return amount;
+        }
+
+        static Vector2 ReadVector2(InputAction action)
+        {
+            var value = Vector2.zero;
+            if (action == null)
+                return value;
+
+            for (var i = 0; i < action.controls.Count; i++)
+            {
+                if (action.controls[i] is InputControl<Vector2> stick)
+                {
+                    var candidate = stick.ReadValue();
+                    if (candidate.sqrMagnitude > value.sqrMagnitude)
+                        value = candidate;
+                }
+            }
+
+            return value;
+        }
+
         bool ButtonPressed(InputAction action, OVRInput.Button button)
         {
-            var amount = 0f;
-            if (action != null && action.controls.Count > 0)
-                amount = action.ReadValue<float>();
-
-            return amount >= GripPressedAmount || OvrInput.Get(button, controller);
+            return ReadFloat(action) >= GripPressedAmount || OvrInput.Get(button, controller);
         }
 
         public void Dispose()
