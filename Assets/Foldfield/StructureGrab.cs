@@ -125,7 +125,6 @@ namespace Foldfield
                 if (!grip.IsTracked)
                 {
                     grip.SetAim(RayLength, Color.white);
-                    grip.CancelHold();
                     continue;
                 }
 
@@ -556,24 +555,33 @@ namespace Foldfield
         public void Bind(string pathPrefix)
         {
             m_Pointer = new InputAction(type: InputActionType.Value, expectedControlType: "Pose");
-            m_Pointer.AddBinding(pathPrefix + "/pointer");
+            AddHandBindings(m_Pointer, pathPrefix, "/pointer");
             m_Pointer.Enable();
 
             m_Grip = new InputAction(type: InputActionType.Value);
-            m_Grip.AddBinding(pathPrefix + "/grip");
+            AddHandBindings(m_Grip, pathPrefix, "/grip");
             m_Grip.Enable();
 
             m_Trigger = new InputAction(type: InputActionType.Value);
-            m_Trigger.AddBinding(pathPrefix + "/trigger");
+            AddHandBindings(m_Trigger, pathPrefix, "/trigger");
             m_Trigger.Enable();
 
             m_Stick = new InputAction(type: InputActionType.Value, expectedControlType: "Vector2");
-            m_Stick.AddBinding(pathPrefix + "/thumbstick");
+            AddHandBindings(m_Stick, pathPrefix, "/thumbstick");
             m_Stick.Enable();
 
             m_StickClick = new InputAction(type: InputActionType.Button);
-            m_StickClick.AddBinding(pathPrefix + "/thumbstickClicked");
+            AddHandBindings(m_StickClick, pathPrefix, "/thumbstickClicked");
             m_StickClick.Enable();
+        }
+
+        static void AddHandBindings(InputAction action, string pathPrefix, string control)
+        {
+            action.AddBinding(pathPrefix + control);
+
+            var hand = pathPrefix.Contains("LeftHand") ? "{LeftHand}" : "{RightHand}";
+            action.AddBinding("<OculusTouchController>" + hand + control);
+            action.AddBinding("<DetachedOculusTouchController>" + hand + control);
         }
 
         public void Follow(Transform trackingSpace)
