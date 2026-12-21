@@ -78,6 +78,29 @@ namespace Foldfield.Tests
 #endif
         }
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void PlaceSilentAudioRoom()
+        {
+#if UNITY_EDITOR
+            if (!SessionState.GetBool(SessionKey, false))
+                return;
+
+            // Meta creates a temporary room after the scene loads and calls
+            // Update immediately. That call loads MetaXRAudioUnity, which the
+            // Linux editor does not have. A disabled room already in the scene
+            // keeps Meta from creating that temporary room.
+            var roomType = Type.GetType("MetaXRAudioRoomAcousticProperties, Meta.XR.Audio");
+            if (roomType == null)
+                return;
+
+            var room = new GameObject("Foldfield Test Audio Room");
+            UnityEngine.Object.DontDestroyOnLoad(room);
+            var behaviour = room.AddComponent(roomType) as Behaviour;
+            if (behaviour != null)
+                behaviour.enabled = false;
+#endif
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void DisablePluginsAfterSceneLoad()
         {
