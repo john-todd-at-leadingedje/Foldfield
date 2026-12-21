@@ -9,9 +9,10 @@ Shader "Foldfield/ControllerRay"
     {
         Tags
         {
-            "RenderType" = "Opaque"
+            "RenderType" = "Transparent"
             "RenderPipeline" = "UniversalPipeline"
-            "Queue" = "Geometry"
+            "Queue" = "Overlay"
+            "IgnoreProjector" = "True"
         }
 
         Pass
@@ -20,7 +21,7 @@ Shader "Foldfield/ControllerRay"
             Tags { "LightMode" = "UniversalForward" }
             Cull Off
             ZWrite Off
-            ZTest LEqual
+            ZTest Always
 
             HLSLPROGRAM
             #pragma vertex vert
@@ -36,26 +37,23 @@ Shader "Foldfield/ControllerRay"
             struct Attributes
             {
                 float3 positionOS : POSITION;
-                float4 color : COLOR;
             };
 
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
-                float4 color : COLOR;
             };
 
             Varyings vert(Attributes input)
             {
                 Varyings output;
                 output.positionCS = TransformObjectToHClip(input.positionOS);
-                output.color = input.color * _BaseColor;
                 return output;
             }
 
             half4 frag(Varyings input) : SV_Target
             {
-                return input.color;
+                return _BaseColor;
             }
             ENDHLSL
         }

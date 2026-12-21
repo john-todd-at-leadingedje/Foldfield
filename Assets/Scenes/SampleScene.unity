@@ -119,6 +119,40 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
+--- !u!1 &910010
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 910011}
+  - component: {fileID: 910006}
+  - component: {fileID: 910013}
+  m_Layer: 0
+  m_Name: Structure
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &910011
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 910010}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 1.5, z: 2}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 910002}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &910001
 GameObject:
   m_ObjectHideFlags: 0
@@ -131,7 +165,6 @@ GameObject:
   - component: {fileID: 910003}
   - component: {fileID: 910004}
   - component: {fileID: 910005}
-  - component: {fileID: 910006}
   m_Layer: 0
   m_Name: 5XUW
   m_TagString: Untagged
@@ -148,11 +181,11 @@ Transform:
   m_GameObject: {fileID: 910001}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 1.5, z: 2}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 0}
+  m_Father: {fileID: 910011}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!33 &910003
 MeshFilter:
@@ -222,7 +255,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 7c4e1a9b2d8f4e6a9c0b1d2e3f405162, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Foldfield.WireframeView
+  m_EditorClassIdentifier: Foldfield::Foldfield.WireframeView
   structureFile: {fileID: 2811297602134710623, guid: 3006117b1492c9f49be2a52052dd2e6f, type: 3}
   lineMaterial: {fileID: 2100000, guid: d4e5f60718293a4b5c6d7e8f90112233, type: 2}
   widthMeters: 0.003
@@ -232,16 +265,29 @@ MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 910001}
+  m_GameObject: {fileID: 910010}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: e7a1c4b29f0d4e6a8b3c5d7e9f102233, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Foldfield.StructureGrab
+  m_EditorClassIdentifier: Foldfield::Foldfield.StructureGrab
   rayMaterial: {fileID: 2100000, guid: b0d4f2c35e604891b2c3d4e5f6071829, type: 2}
-  zoomSpeed: 0.8
   minimumScale: 0.2
   maximumScale: 8
+--- !u!114 &910013
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 910010}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c4d8e1f07a2b4c6d9e3f5a7b1c0d2e4f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Foldfield::Foldfield.MoleculeMenu
+  view: {fileID: 910005}
+  grab: {fileID: 910006}
 --- !u!1 &96932074
 GameObject:
   m_ObjectHideFlags: 0
@@ -1387,4 +1433,4 @@ SceneRoots:
   - {fileID: 410087041}
   - {fileID: 832575519}
   - {fileID: 1266099749}
-  - {fileID: 910002}
+  - {fileID: 910011}
