@@ -5,8 +5,9 @@
         "Foldfield",
         "Foldfield.Structures",
         "UnityEngine.TestRunner",
-        "Unity.UI.TestFramework.Runtime",
-        "UnityEngine.UI"
+        "UnityEngine.UI",
+        "Unity.InputSystem",
+        "Unity.InputSystem.TestFramework"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

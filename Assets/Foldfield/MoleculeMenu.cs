@@ -56,45 +56,6 @@ namespace Foldfield
             get { return m_Root != null && m_Root.activeSelf; }
         }
 
-        internal void OpenForTests()
-        {
-            Open();
-        }
-
-        internal void ChooseForTests(int index)
-        {
-            Activate(index);
-        }
-
-        internal int RowCountForTests
-        {
-            get { return m_Rows.Count; }
-        }
-
-        internal string RowLabelForTests(int index)
-        {
-            if (index < 0 || index >= m_Rows.Count || m_Rows[index].View == null)
-                return "";
-
-            var caption = m_Rows[index].View.GetComponentInChildren<Text>();
-            return caption != null ? caption.text : "";
-        }
-
-        internal string TitleForTests
-        {
-            get { return m_Title != null ? m_Title.text : ""; }
-        }
-
-        internal string BodyForTests
-        {
-            get { return m_Body != null ? m_Body.text : ""; }
-        }
-
-        internal bool BodyVisibleForTests
-        {
-            get { return m_Body != null && m_Body.gameObject.activeSelf; }
-        }
-
         void Start()
         {
             if (view == null)
@@ -591,7 +552,7 @@ namespace Foldfield
 
         static bool Pressed(InputAction action, ref bool wasDown, OVRInput.Button button, OVRInput.Controller controller)
         {
-            var down = (action != null && action.IsPressed()) || OVRInput.Get(button, controller);
+            var down = (action != null && action.IsPressed()) || OvrInput.Get(button, controller);
             var started = down && !wasDown;
             wasDown = down;
             return started;

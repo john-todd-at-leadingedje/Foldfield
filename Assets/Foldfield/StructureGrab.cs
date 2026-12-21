@@ -621,7 +621,7 @@ namespace Foldfield
                 if (m_Stick != null && m_Stick.controls.Count > 0)
                     value = m_Stick.ReadValue<Vector2>();
 
-                var deviceStick = OVRInput.Get(OVRInput.Axis2D.PrimaryThumbstick, controller);
+                var deviceStick = OvrInput.Get(OVRInput.Axis2D.PrimaryThumbstick, controller);
                 if (deviceStick.sqrMagnitude > value.sqrMagnitude)
                     return deviceStick;
 
@@ -636,7 +636,7 @@ namespace Foldfield
                 if (m_StickClick != null && m_StickClick.IsPressed())
                     return true;
 
-                return OVRInput.Get(OVRInput.Button.PrimaryThumbstick, controller);
+                return OvrInput.Get(OVRInput.Button.PrimaryThumbstick, controller);
             }
         }
 
@@ -674,7 +674,7 @@ namespace Foldfield
             if (action != null && action.controls.Count > 0)
                 amount = action.ReadValue<float>();
 
-            return amount >= GripPressedAmount || OVRInput.Get(button, controller);
+            return amount >= GripPressedAmount || OvrInput.Get(button, controller);
         }
 
         public void Dispose()
