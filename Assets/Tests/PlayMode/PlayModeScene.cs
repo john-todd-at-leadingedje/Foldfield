@@ -53,7 +53,9 @@ namespace Foldfield.Tests
             var scene = SceneManager.CreateScene("FoldfieldPlayMode-" + Guid.NewGuid().ToString("N"));
             var previous = SceneManager.GetActiveScene();
             SceneManager.SetActiveScene(scene);
-            if (previous.IsValid() && previous != scene)
+            // InitTestScene hosts the Play Mode runner. Unloading it destroys
+            // the coroutine that is waiting for the unload to finish.
+            if (previous.IsValid() && previous != scene && !previous.name.StartsWith("InitTestScene", StringComparison.Ordinal))
                 yield return SceneManager.UnloadSceneAsync(previous);
 
             BuildRig();
