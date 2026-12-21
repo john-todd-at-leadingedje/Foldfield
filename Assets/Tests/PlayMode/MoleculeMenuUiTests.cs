@@ -1,4 +1,6 @@
 using System.Collections;
+using System.IO;
+using Foldfield.Structures;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -29,12 +31,15 @@ namespace Foldfield.Tests
         [UnityTest]
         public IEnumerator MenuListsTheSampleMolecules()
         {
+            var files = StructureCatalog.Load();
+            Assert.That(files.Length, Is.GreaterThanOrEqualTo(2));
+
             var menu = OpenMenu();
             yield return null;
 
-            Assert.That(FindRow(menu, "5XUW"), Is.GreaterThanOrEqualTo(0));
-            Assert.That(FindRow(menu, "1EXR"), Is.GreaterThanOrEqualTo(0));
-            Assert.That(FindRow(menu, "1LGH"), Is.GreaterThanOrEqualTo(0));
+            for (var i = 0; i < files.Length; i++)
+                Assert.That(FindRow(menu, Label(files[i])), Is.GreaterThanOrEqualTo(0), files[i].name);
+
             Assert.That(FindRow(menu, "About"), Is.GreaterThanOrEqualTo(0));
             Assert.That(FindRow(menu, "Close"), Is.GreaterThanOrEqualTo(0));
         }
@@ -42,21 +47,27 @@ namespace Foldfield.Tests
         [UnityTest]
         public IEnumerator ClickingAMoleculeRowLoadsItAndReturnsHome()
         {
+            var files = StructureCatalog.Load();
+            Assert.That(files.Length, Is.GreaterThanOrEqualTo(2));
+
             var menu = OpenMenu();
             var view = Object.FindAnyObjectByType<WireframeView>();
             var grab = Object.FindAnyObjectByType<StructureGrab>();
             Assert.That(view, Is.Not.Null);
             Assert.That(grab, Is.Not.Null);
+            Assert.That(view.StructureFile, Is.Not.Null);
+
+            var chosen = OtherFile(files, view.StructureFile);
+            Assert.That(chosen, Is.Not.Null);
 
             var home = grab.transform.position;
             grab.transform.position = home + new Vector3(0.4f, 0f, 0f);
 
-            var index = FindRow(menu, "1EXR");
+            var index = FindRow(menu, Label(chosen));
             Assert.That(index, Is.GreaterThanOrEqualTo(0));
             yield return ClickRow(menu, index);
 
-            Assert.That(view.StructureFile, Is.Not.Null);
-            Assert.That(view.StructureFile.name, Is.EqualTo("1EXR"));
+            Assert.That(view.StructureFile, Is.EqualTo(chosen));
             Assert.That(view.Current, Is.Not.Null);
             Assert.That(menu.IsOpen, Is.False);
             Assert.That(Vector3.Distance(grab.transform.position, home), Is.LessThan(0.001f));
@@ -67,13 +78,17 @@ namespace Foldfield.Tests
         public IEnumerator ClickingAboutShowsTheLoadedMolecule()
         {
             var menu = OpenMenu();
+            var view = Object.FindAnyObjectByType<WireframeView>();
+            Assert.That(view, Is.Not.Null);
+            Assert.That(view.StructureFile, Is.Not.Null);
+
             var index = FindRow(menu, "About");
             Assert.That(index, Is.GreaterThanOrEqualTo(0));
             yield return ClickRow(menu, index);
 
             Assert.That(menu.IsOpen, Is.True);
             Assert.That(menu.BodyVisibleForTests, Is.True);
-            Assert.That(menu.TitleForTests, Does.Contain("5XUW"));
+            Assert.That(menu.TitleForTests, Does.Contain(Label(view.StructureFile)));
             Assert.That(menu.BodyForTests.Length, Is.GreaterThan(0));
         }
 
@@ -113,6 +128,29 @@ namespace Foldfield.Tests
             }
 
             return -1;
+        }
+
+        static TextAsset OtherFile(TextAsset[] files, TextAsset current)
+        {
+            for (var i = 0; i < files.Length; i++)
+            {
+                if (files[i] != current)
+                    return files[i];
+            }
+
+            return null;
+        }
+
+        static string Label(TextAsset file)
+        {
+            var summary = PdbSummary.Empty;
+            if (file != null && !string.IsNullOrEmpty(file.text))
+            {
+                using (var reader = new StringReader(file.text))
+                    summary = PdbSummaryReader.Read(reader);
+            }
+
+            return summary.Code.Length > 0 ? summary.Code : file.name;
         }
     }
 }

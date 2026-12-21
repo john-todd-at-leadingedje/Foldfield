@@ -70,10 +70,11 @@ tests/**/obj/
 *.booproj
 *.svd
 *.pdb
-# Protein fixtures for the structure tests, and the lysozyme file the app loads.
+# Protein fixtures for the structure tests, and the PDB files the app lists.
 # The pattern above is for compiler symbols.
 !/tests/Foldfield.Structures.Tests/Fixtures/*.pdb
-!/Assets/Foldfield/Samples/Structures/5XUW.pdb
+!/Assets/Foldfield/Resources/Structures/*.pdb
+!/Assets/Tests/PlayMode/Structures/*.pdb
 *.mdb
 *.opendb
 *.VC.db
@@ -81,7 +82,8 @@ tests/**/obj/
 # Unity3D generated meta files
 *.pidb.meta
 *.pdb.meta
-!/Assets/Foldfield/Samples/Structures/5XUW.pdb.meta
+!/Assets/Foldfield/Resources/Structures/*.pdb.meta
+!/Assets/Tests/PlayMode/Structures/*.pdb.meta
 *.mdb.meta
 
 # Unity3D generated file on crash reports

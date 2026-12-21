@@ -43,12 +43,14 @@ namespace Foldfield.Tests
 
             SessionState.EraseBool(SessionKey);
             SessionState.EraseBool(SavedInitKey);
+            StructureCatalog.UseProductionFolder();
 #endif
         }
 
         public static IEnumerator Load()
         {
             DisablePluginUpdates();
+            UseTestStructures();
 
             var scene = SceneManager.CreateScene("FoldfieldPlayMode-" + Guid.NewGuid().ToString("N"));
             var previous = SceneManager.GetActiveScene();
@@ -69,7 +71,10 @@ namespace Foldfield.Tests
         {
 #if UNITY_EDITOR
             if (SessionState.GetBool(SessionKey, false))
+            {
                 WriteXrInitOnStart(false);
+                UseTestStructures();
+            }
 #endif
         }
 
@@ -103,20 +108,18 @@ namespace Foldfield.Tests
             root.SetActive(false);
             root.transform.SetPositionAndRotation(new Vector3(0f, 1.5f, 2f), Quaternion.identity);
 
-            var molecule = new GameObject("5XUW");
+            var molecule = new GameObject("Molecule");
             molecule.transform.SetParent(root.transform, false);
             molecule.AddComponent<MeshFilter>();
             molecule.AddComponent<MeshRenderer>();
 
             var view = molecule.AddComponent<WireframeView>();
-            SetField(view, "structureFile", LoadPdb("5XUW"));
             SetField(view, "lineMaterial", LoadMaterial("Wireframe"));
 
             var grab = root.AddComponent<StructureGrab>();
             SetField(grab, "rayMaterial", LoadMaterial("ControllerRay"));
 
             var menu = root.AddComponent<MoleculeMenu>();
-            SetField(menu, "molecules", new[] { LoadPdb("5XUW"), LoadPdb("1EXR"), LoadPdb("1LGH") });
             SetField(menu, "view", view);
             SetField(menu, "grab", grab);
 
@@ -134,15 +137,30 @@ namespace Foldfield.Tests
             }
         }
 
-        static TextAsset LoadPdb(string name)
+        static void UseTestStructures()
         {
 #if UNITY_EDITOR
-            var asset = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Foldfield/Samples/Structures/" + name + ".pdb");
-            Assert.That(asset, Is.Not.Null, name);
-            return asset;
-#else
-            Assert.Fail("Play Mode tests load sample structures in the editor.");
-            return null;
+            var guids = AssetDatabase.FindAssets("t:TextAsset", new[] { "Assets/Tests/PlayMode/Structures" });
+            var files = new TextAsset[guids.Length];
+            var count = 0;
+            for (var i = 0; i < guids.Length; i++)
+            {
+                var path = AssetDatabase.GUIDToAssetPath(guids[i]);
+                if (!path.EndsWith(".pdb", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var asset = AssetDatabase.LoadAssetAtPath<TextAsset>(path);
+                if (asset == null)
+                    continue;
+
+                files[count] = asset;
+                count++;
+            }
+
+            if (count != files.Length)
+                System.Array.Resize(ref files, count);
+
+            StructureCatalog.UseFiles(files);
 #endif
         }
 

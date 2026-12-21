@@ -73,10 +73,7 @@ namespace Foldfield
             if (EditorApplication.isPlayingOrWillChangePlaymode)
                 return;
 
-            var asset = AssetDatabase.LoadAssetAtPath<TextAsset>(WireframeView.SampleAssetPath);
-            if (asset == null)
-                return;
-
+            var asset = FirstSample();
             var view = UnityEngine.Object.FindAnyObjectByType<WireframeView>(FindObjectsInactive.Include);
             if (view == null)
                 return;
@@ -87,7 +84,7 @@ namespace Foldfield
             var material = AssetDatabase.LoadAssetAtPath<Material>("Assets/Foldfield/Materials/Wireframe.mat");
             var changed = false;
 
-            if (structureFile.objectReferenceValue != asset)
+            if (structureFile.objectReferenceValue == null && asset != null)
             {
                 structureFile.objectReferenceValue = asset;
                 changed = true;
@@ -104,6 +101,27 @@ namespace Foldfield
 
             serialized.ApplyModifiedPropertiesWithoutUndo();
             EditorSceneManager.MarkSceneDirty(view.gameObject.scene);
+        }
+
+        static TextAsset FirstSample()
+        {
+            var guids = AssetDatabase.FindAssets("t:TextAsset", new[] { WireframeView.SampleFolder });
+            TextAsset first = null;
+            for (var i = 0; i < guids.Length; i++)
+            {
+                var path = AssetDatabase.GUIDToAssetPath(guids[i]);
+                if (!path.EndsWith(".pdb", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var asset = AssetDatabase.LoadAssetAtPath<TextAsset>(path);
+                if (asset == null || string.IsNullOrEmpty(asset.text))
+                    continue;
+
+                if (first == null || string.CompareOrdinal(asset.name, first.name) < 0)
+                    first = asset;
+            }
+
+            return first;
         }
     }
 }

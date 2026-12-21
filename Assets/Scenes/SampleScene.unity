@@ -286,10 +286,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c4d8e1f07a2b4c6d9e3f5a7b1c0d2e4f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Foldfield::Foldfield.MoleculeMenu
-  molecules:
-  - {fileID: 2811297602134710623, guid: 3006117b1492c9f49be2a52052dd2e6f, type: 3}
-  - {fileID: 2811297602134710623, guid: fab4dbea55197aa4d84e707b6d8fc9bb, type: 3}
-  - {fileID: 2811297602134710623, guid: 386b11a0e4168c9418f65ba0ea2451d8, type: 3}
   view: {fileID: 910005}
   grab: {fileID: 910006}
 --- !u!1 &96932074

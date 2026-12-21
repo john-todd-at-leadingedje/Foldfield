@@ -16,7 +16,7 @@ namespace Foldfield
     [ExecuteAlways]
     public sealed class WireframeView : MonoBehaviour
     {
-        public const string SampleAssetPath = "Assets/Foldfield/Samples/Structures/5XUW.pdb";
+        public const string SampleFolder = StructureCatalog.AssetFolder;
 
         const float MetersPerAngstrom = 0.01f;
 
@@ -93,7 +93,7 @@ namespace Foldfield
             var text = LoadText();
             if (string.IsNullOrEmpty(text))
             {
-                Debug.LogError("Wireframe View has no PDB text. Assign 5XUW on the 5XUW object.", this);
+                Debug.LogError("Wireframe View has no PDB text. Add a .pdb file to the Structures folder.", this);
                 return;
             }
 
@@ -165,11 +165,8 @@ namespace Foldfield
             if (structureFile != null)
                 return structureFile.text;
 
-            var path = Path.Combine(Application.dataPath, "Foldfield", "Samples", "Structures", "5XUW.pdb");
-            if (File.Exists(path))
-                return File.ReadAllText(path);
-
-            return null;
+            structureFile = StructureCatalog.First();
+            return structureFile != null ? structureFile.text : null;
         }
 
         Material CreateMaterial()

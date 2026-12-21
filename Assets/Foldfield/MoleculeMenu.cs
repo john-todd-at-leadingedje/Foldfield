@@ -9,7 +9,7 @@ using UnityEngine.UI;
 namespace Foldfield
 {
     /// <summary>
-    /// Left menu button opens a world-space list of the sample molecules.
+    /// Left menu button opens a world-space list of the PDB files in the Structures folder.
     /// The thumbstick or the ray moves the highlight. The trigger accepts it.
     /// </summary>
     [DisallowMultipleComponent]
@@ -29,7 +29,6 @@ namespace Foldfield
         static readonly Color RowColor = new Color(0.16f, 0.18f, 0.22f, 1f);
         static readonly Color SelectedColor = new Color(0.22f, 0.42f, 0.72f, 1f);
 
-        [SerializeField] TextAsset[] molecules;
         [SerializeField] WireframeView view;
         [SerializeField] StructureGrab grab;
 
@@ -270,30 +269,25 @@ namespace Foldfield
             m_Body.gameObject.SetActive(false);
             ClearRows();
 
-            if (molecules != null)
+            var molecules = StructureCatalog.Load();
+            for (var i = 0; i < molecules.Length; i++)
             {
-                for (var i = 0; i < molecules.Length; i++)
+                var file = molecules[i];
+                var summary = PdbSummary.Empty;
+                if (!string.IsNullOrEmpty(file.text))
                 {
-                    var file = molecules[i];
-                    if (file == null)
-                        continue;
-
-                    var summary = PdbSummary.Empty;
-                    if (!string.IsNullOrEmpty(file.text))
-                    {
-                        using (var reader = new System.IO.StringReader(file.text))
-                            summary = PdbSummaryReader.Read(reader);
-                    }
-
-                    var label = summary.Code.Length > 0 ? summary.Code : file.name;
-                    var molecule = JoinMolecules(summary);
-                    if (molecule.Length > 0)
-                        label += "    " + molecule;
-                    if (view != null && view.StructureFile == file)
-                        label += "    Current";
-
-                    AddRow(label, RowKind.Load, file);
+                    using (var reader = new System.IO.StringReader(file.text))
+                        summary = PdbSummaryReader.Read(reader);
                 }
+
+                var label = summary.Code.Length > 0 ? summary.Code : file.name;
+                var molecule = JoinMolecules(summary);
+                if (molecule.Length > 0)
+                    label += "    " + molecule;
+                if (view != null && view.StructureFile == file)
+                    label += "    Current";
+
+                AddRow(label, RowKind.Load, file);
             }
 
             AddRow("About", RowKind.About, null);

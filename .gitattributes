@@ -147,7 +147,8 @@ Packages/packages-lock.json linguist-generated
 *.dll                   lfs
 *.pdb                   lfs
 tests/Foldfield.Structures.Tests/Fixtures/*.pdb text !filter !diff !merge linguist-language=text
-Assets/Foldfield/Samples/Structures/5XUW.pdb text !filter !diff !merge linguist-language=text
+Assets/Foldfield/Resources/Structures/*.pdb text !filter !diff !merge linguist-language=text
+Assets/Tests/PlayMode/Structures/*.pdb text !filter !diff !merge linguist-language=text
 *.so                    lfs
 
 # Fonts
