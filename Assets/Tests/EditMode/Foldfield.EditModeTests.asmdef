@@ -3,6 +3,7 @@
     "rootNamespace": "Foldfield.Tests",
     "references": [
         "Foldfield",
+        "Foldfield.Structures",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

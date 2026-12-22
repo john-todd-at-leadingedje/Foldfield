@@ -74,14 +74,16 @@ namespace Foldfield
                 return;
 
             var asset = FirstSample();
-            var view = UnityEngine.Object.FindAnyObjectByType<WireframeView>(FindObjectsInactive.Include);
+            var view = UnityEngine.Object.FindAnyObjectByType<StructureView>(FindObjectsInactive.Include);
             if (view == null)
                 return;
 
             var serialized = new SerializedObject(view);
             var structureFile = serialized.FindProperty("structureFile");
             var lineMaterial = serialized.FindProperty("lineMaterial");
+            var solidMaterial = serialized.FindProperty("solidMaterial");
             var material = AssetDatabase.LoadAssetAtPath<Material>("Assets/Foldfield/Materials/Wireframe.mat");
+            var solid = AssetDatabase.LoadAssetAtPath<Material>("Assets/Foldfield/Materials/Solid.mat");
             var changed = false;
 
             if (structureFile.objectReferenceValue == null && asset != null)
@@ -96,6 +98,12 @@ namespace Foldfield
                 changed = true;
             }
 
+            if (solid != null && solidMaterial != null && solidMaterial.objectReferenceValue != solid)
+            {
+                solidMaterial.objectReferenceValue = solid;
+                changed = true;
+            }
+
             if (!changed)
                 return;
 
@@ -105,7 +113,7 @@ namespace Foldfield
 
         static TextAsset FirstSample()
         {
-            var guids = AssetDatabase.FindAssets("t:TextAsset", new[] { WireframeView.SampleFolder });
+            var guids = AssetDatabase.FindAssets("t:TextAsset", new[] { StructureView.SampleFolder });
             TextAsset first = null;
             for (var i = 0; i < guids.Length; i++)
             {

@@ -36,6 +36,7 @@ namespace Foldfield
         Quaternion m_HomeRotation;
         Vector3 m_HomeScale;
         bool m_ResetWasDown;
+        bool m_LoggedMissingMesh;
 
         bool m_HasBaseline;
         float m_BaselineDistance;
@@ -55,8 +56,7 @@ namespace Foldfield
             m_HomeRotation = transform.rotation;
             m_HomeScale = transform.localScale;
 
-            if (!PrepareTarget())
-                return;
+            PrepareTarget();
 
             var rig = FindAnyObjectByType<OVRCameraRig>();
             if (rig == null || rig.trackingSpace == null)
@@ -83,6 +83,9 @@ namespace Foldfield
 
         void LateUpdate()
         {
+            if (m_Box == null || m_Edges == null)
+                PrepareTarget();
+
             FollowControllers();
             UpdateHands();
             ApplyPose();
@@ -111,8 +114,10 @@ namespace Foldfield
 
         void UpdateHands()
         {
-            if (m_Grips == null || m_Box == null || m_Edges == null)
+            if (m_Grips == null || m_Box == null)
                 return;
+
+            Physics.SyncTransforms();
 
             if (m_Menu != null && m_Menu.IsOpen)
                 m_Menu.BeginRayFrame();
@@ -133,6 +138,11 @@ namespace Foldfield
                 var hit = m_Box.Raycast(ray, out var raycastHit, RayLength);
                 if (hit)
                     boxDistance = raycastHit.distance;
+                else if (m_Box.bounds.Contains(grip.transform.position))
+                {
+                    hit = true;
+                    boxDistance = 0.05f;
+                }
 
                 if (m_Menu != null && m_Menu.ClaimRay(ray, boxDistance, out var menuDistance, out var onRow))
                 {
@@ -151,6 +161,9 @@ namespace Foldfield
 
                 grip.UpdateHold(hit);
             }
+
+            if (m_Edges == null)
+                return;
 
             if (clicked)
                 m_Edges.SetColor(new Color(1f, 0f, 0.85f));
@@ -205,13 +218,16 @@ namespace Foldfield
 
         public void RefreshBounds()
         {
-            if (m_Edges != null)
+            var previous = m_Edges;
+            m_Edges = null;
+            if (!PrepareTarget() && previous != null)
             {
-                m_Edges.Dispose();
-                m_Edges = null;
+                m_Edges = previous;
+                return;
             }
 
-            PrepareTarget();
+            if (previous != null)
+                previous.Dispose();
         }
 
         public void ResetToHome()
@@ -415,15 +431,22 @@ namespace Foldfield
 
         bool PrepareTarget()
         {
-            var view = GetComponentInChildren<WireframeView>();
+            var view = GetComponentInChildren<StructureView>(true);
             var filter = view != null ? view.GetComponent<MeshFilter>() : null;
             if (filter == null || filter.sharedMesh == null)
             {
-                Debug.LogError("Structure Grab needs the wireframe mesh before it can be held.", this);
+                if (!m_LoggedMissingMesh)
+                {
+                    Debug.LogError("Structure Grab needs the molecule mesh before it can be held.", this);
+                    m_LoggedMissingMesh = true;
+                }
+
                 return false;
             }
 
-            var bounds = filter.sharedMesh.bounds;
+            m_LoggedMissingMesh = false;
+
+            var bounds = LocalMeshBounds(filter);
             bounds.Expand(0.05f);
 
             if (m_Box == null)
@@ -433,6 +456,9 @@ namespace Foldfield
 
             m_Box.center = bounds.center;
             m_Box.size = bounds.size;
+            m_Box.enabled = false;
+            m_Box.enabled = true;
+            Physics.SyncTransforms();
             m_Edges = BoundsEdges.Create(transform, m_Box, view.GetComponent<MeshRenderer>().sharedMaterial);
             Debug.Log(
                 "Structure bounds cage is "
@@ -441,6 +467,26 @@ namespace Foldfield
                 + m_Box.size.z.ToString("F2") + " meters.",
                 this);
             return true;
+        }
+
+        Bounds LocalMeshBounds(MeshFilter filter)
+        {
+            var meshBounds = filter.sharedMesh.bounds;
+            var bounds = new Bounds(transform.InverseTransformPoint(filter.transform.TransformPoint(meshBounds.center)), Vector3.zero);
+            var extents = meshBounds.extents;
+            for (var x = -1; x <= 1; x += 2)
+            {
+                for (var y = -1; y <= 1; y += 2)
+                {
+                    for (var z = -1; z <= 1; z += 2)
+                    {
+                        var corner = meshBounds.center + Vector3.Scale(extents, new Vector3(x, y, z));
+                        bounds.Encapsulate(transform.InverseTransformPoint(filter.transform.TransformPoint(corner)));
+                    }
+                }
+            }
+
+            return bounds;
         }
 
         static Material PointerMaterial(Material source, Color color)
@@ -931,13 +977,19 @@ namespace Foldfield
         static Material CreateMaterial(Material moleculeMaterial)
         {
             Material material = null;
-            if (moleculeMaterial != null)
+            if (moleculeMaterial != null
+                && moleculeMaterial.shader != null
+                && moleculeMaterial.shader.name == "Foldfield/Wireframe")
+            {
                 material = new Material(moleculeMaterial);
+            }
             else
             {
                 var shader = Shader.Find("Foldfield/Wireframe");
                 if (shader != null)
                     material = new Material(shader);
+                else if (moleculeMaterial != null)
+                    material = new Material(moleculeMaterial);
             }
 
             if (material == null)
