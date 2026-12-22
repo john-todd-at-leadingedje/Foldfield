@@ -415,11 +415,11 @@ namespace Foldfield
 
         bool PrepareTarget()
         {
-            var view = GetComponentInChildren<WireframeView>();
+            var view = GetComponentInChildren<StructureView>();
             var filter = view != null ? view.GetComponent<MeshFilter>() : null;
             if (filter == null || filter.sharedMesh == null)
             {
-                Debug.LogError("Structure Grab needs the wireframe mesh before it can be held.", this);
+                Debug.LogError("Structure Grab needs the molecule mesh before it can be held.", this);
                 return false;
             }
 
@@ -931,14 +931,11 @@ namespace Foldfield
         static Material CreateMaterial(Material moleculeMaterial)
         {
             Material material = null;
-            if (moleculeMaterial != null)
+            var shader = Shader.Find("Foldfield/Wireframe");
+            if (shader != null)
+                material = new Material(shader);
+            else if (moleculeMaterial != null)
                 material = new Material(moleculeMaterial);
-            else
-            {
-                var shader = Shader.Find("Foldfield/Wireframe");
-                if (shader != null)
-                    material = new Material(shader);
-            }
 
             if (material == null)
             {

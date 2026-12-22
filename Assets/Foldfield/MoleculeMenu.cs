@@ -9,7 +9,9 @@ using UnityEngine.UI;
 namespace Foldfield
 {
     /// <summary>
-    /// Left menu button opens a world-space list of the PDB files in the Structures folder.
+    /// Left menu button opens Display, Load, and About.
+    /// Display chooses wireframe, surface, or secondary structure.
+    /// Load lists the PDB files. The chosen representation stays when a molecule is loaded.
     /// The thumbstick or the ray moves the highlight. The trigger accepts it.
     /// </summary>
     [DisallowMultipleComponent]
@@ -29,7 +31,7 @@ namespace Foldfield
         static readonly Color RowColor = new Color(0.16f, 0.18f, 0.22f, 1f);
         static readonly Color SelectedColor = new Color(0.22f, 0.42f, 0.72f, 1f);
 
-        [SerializeField] WireframeView view;
+        [SerializeField] StructureView view;
         [SerializeField] StructureGrab grab;
 
         GameObject m_Root;
@@ -50,6 +52,7 @@ namespace Foldfield
         bool m_MenuWasDown;
         bool m_BackWasDown;
         Sprite m_White;
+        MenuPage m_Page;
 
         public bool IsOpen
         {
@@ -59,7 +62,7 @@ namespace Foldfield
         void Start()
         {
             if (view == null)
-                view = GetComponentInChildren<WireframeView>(true);
+                view = GetComponentInChildren<StructureView>(true);
             if (grab == null)
                 grab = GetComponent<StructureGrab>();
 
@@ -69,7 +72,7 @@ namespace Foldfield
                 "<XRController>{RightHand}/secondaryButton");
 
             BuildShell();
-            ShowList();
+            ShowRoot();
             m_Root.SetActive(false);
         }
 
@@ -88,8 +91,8 @@ namespace Foldfield
 
             if (Pressed(m_BackButton, ref m_BackWasDown, OVRInput.Button.Two, OVRInput.Controller.Touch))
             {
-                if (m_Body.gameObject.activeSelf)
-                    ShowList();
+                if (m_Page != MenuPage.Root)
+                    ShowRoot();
                 else
                     Close();
             }
@@ -209,7 +212,7 @@ namespace Foldfield
 
         void Open()
         {
-            ShowList();
+            ShowRoot();
             Place();
             m_Root.SetActive(true);
             m_OpenedThisFrame = true;
@@ -224,9 +227,35 @@ namespace Foldfield
                 m_Root.SetActive(false);
         }
 
-        void ShowList()
+        void ShowRoot()
         {
-            m_Title.text = "Molecules";
+            m_Page = MenuPage.Root;
+            m_Title.text = "Menu";
+            m_Body.gameObject.SetActive(false);
+            ClearRows();
+            AddRow("Display", RowKind.Display, null, RepresentationMode.Wireframe);
+            AddRow("Load", RowKind.OpenLoad, null, RepresentationMode.Wireframe);
+            AddRow("About", RowKind.About, null, RepresentationMode.Wireframe);
+            AddRow("Close", RowKind.Close, null, RepresentationMode.Wireframe);
+        }
+
+        void ShowDisplay()
+        {
+            m_Page = MenuPage.Display;
+            m_Title.text = "Display";
+            m_Body.gameObject.SetActive(false);
+            ClearRows();
+            AddRepresentationRow("Wireframe", RepresentationMode.Wireframe);
+            AddRepresentationRow("Surface", RepresentationMode.Surface);
+            AddRepresentationRow("Secondary Structure", RepresentationMode.SecondaryStructure);
+            AddRow("Back", RowKind.Back, null, RepresentationMode.Wireframe);
+            AddRow("Close", RowKind.Close, null, RepresentationMode.Wireframe);
+        }
+
+        void ShowLoad()
+        {
+            m_Page = MenuPage.Load;
+            m_Title.text = "Load";
             m_Body.gameObject.SetActive(false);
             ClearRows();
 
@@ -248,22 +277,31 @@ namespace Foldfield
                 if (view != null && view.StructureFile == file)
                     label += "    Current";
 
-                AddRow(label, RowKind.Load, file);
+                AddRow(label, RowKind.Load, file, RepresentationMode.Wireframe);
             }
 
-            AddRow("About", RowKind.About, null);
-            AddRow("Close", RowKind.Close, null);
+            AddRow("Back", RowKind.Back, null, RepresentationMode.Wireframe);
+            AddRow("Close", RowKind.Close, null, RepresentationMode.Wireframe);
         }
 
         void ShowAbout()
         {
+            m_Page = MenuPage.About;
             var summary = view != null && view.Summary != null ? view.Summary : PdbSummary.Empty;
             m_Title.text = summary.Code.Length > 0 ? summary.Code : "About";
             m_Body.text = FormatAbout(summary, view != null ? view.Current : null);
             m_Body.gameObject.SetActive(true);
             ClearRows();
-            AddRow("Back", RowKind.Back, null);
-            AddRow("Close", RowKind.Close, null);
+            AddRow("Back", RowKind.Back, null, RepresentationMode.Wireframe);
+            AddRow("Close", RowKind.Close, null, RepresentationMode.Wireframe);
+        }
+
+        void AddRepresentationRow(string label, RepresentationMode mode)
+        {
+            if (view != null && view.Representation == mode)
+                label += "    Current";
+
+            AddRow(label, RowKind.Representation, null, mode);
         }
 
         void Activate(int index)
@@ -274,6 +312,15 @@ namespace Foldfield
             var row = m_Rows[index];
             switch (row.Kind)
             {
+                case RowKind.Display:
+                    ShowDisplay();
+                    break;
+                case RowKind.OpenLoad:
+                    ShowLoad();
+                    break;
+                case RowKind.Representation:
+                    ChooseRepresentation(row.Mode);
+                    break;
                 case RowKind.Load:
                     Load(row.File);
                     break;
@@ -281,12 +328,24 @@ namespace Foldfield
                     ShowAbout();
                     break;
                 case RowKind.Back:
-                    ShowList();
+                    ShowRoot();
                     break;
                 case RowKind.Close:
                     Close();
                     break;
             }
+        }
+
+        void ChooseRepresentation(RepresentationMode mode)
+        {
+            if (view == null)
+                return;
+
+            view.SetRepresentation(mode);
+            if (grab != null)
+                grab.RefreshBounds();
+
+            Close();
         }
 
         void Load(TextAsset file)
@@ -443,7 +502,7 @@ namespace Foldfield
             m_StickIndex = 0;
         }
 
-        void AddRow(string label, RowKind kind, TextAsset file)
+        void AddRow(string label, RowKind kind, TextAsset file, RepresentationMode mode)
         {
             var width = PanelWidth - 80f;
             var y = RowPosition(kind);
@@ -464,7 +523,7 @@ namespace Foldfield
             captionRect.offsetMax = new Vector2(-28f, 0f);
             caption.text = label;
 
-            m_Rows.Add(new Row { Kind = kind, File = file, View = row });
+            m_Rows.Add(new Row { Kind = kind, File = file, Mode = mode, View = row });
         }
 
         float RowPosition(RowKind kind)
@@ -675,15 +734,27 @@ namespace Foldfield
         {
             public RowKind Kind;
             public TextAsset File;
+            public RepresentationMode Mode;
             public MenuRow View;
         }
 
         enum RowKind
         {
+            Display,
+            OpenLoad,
+            Representation,
             Load,
             About,
             Back,
             Close
+        }
+
+        enum MenuPage
+        {
+            Root,
+            Display,
+            Load,
+            About
         }
     }
 

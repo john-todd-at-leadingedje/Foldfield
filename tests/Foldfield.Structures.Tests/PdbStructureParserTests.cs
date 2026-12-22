@@ -179,6 +179,42 @@ public class PdbStructureParserTests
     }
 
     [Fact]
+    public void Reads_helix_and_sheet_ranges()
+    {
+        var structure = Parse(
+            "HELIX    1 AA1 SER A    4  GLN A   15  1                                  12",
+            "HELIX    2 AA2 GLY A   19  TYR A   23  5                                   5",
+            "SHEET    1 AA1 3 PHE A  43  ASN A  44  0",
+            "SHEET    2 AA1 3 ASP A  53  TYR A  54 -1  O  ASP A  53   N  ASN A  44",
+            Atom(1, "CA", "SER", 'A', 4, 0, 0, 0, "C"));
+
+        Assert.Equal(2, structure.Helices.Count);
+        Assert.Equal("AA1", structure.Helices[0].Id);
+        Assert.Equal("A", structure.Helices[0].ChainId);
+        Assert.Equal(4, structure.Helices[0].StartSequenceNumber);
+        Assert.Equal(15, structure.Helices[0].EndSequenceNumber);
+        Assert.Equal(1, structure.Helices[0].HelixClass);
+        Assert.Equal(5, structure.Helices[1].HelixClass);
+        Assert.Equal(2, structure.Sheets.Count);
+        Assert.Equal("AA1", structure.Sheets[0].SheetId);
+        Assert.Equal(43, structure.Sheets[0].StartSequenceNumber);
+        Assert.Equal(44, structure.Sheets[0].EndSequenceNumber);
+        Assert.Equal(0, structure.Sheets[0].Sense);
+        Assert.Equal(-1, structure.Sheets[1].Sense);
+        Assert.True(structure.HasSecondaryStructure);
+    }
+
+    [Fact]
+    public void Leaves_secondary_structure_empty_when_the_records_are_missing()
+    {
+        var structure = Parse(Atom(1, "CA", "GLY", 'A', 1, 0, 0, 0, "C"));
+
+        Assert.Empty(structure.Helices);
+        Assert.Empty(structure.Sheets);
+        Assert.False(structure.HasSecondaryStructure);
+    }
+
+    [Fact]
     public void Fixture_protein_and_pigment_bonds_only_the_protein()
     {
         var structure = ParseFile("protein-and-pigment.pdb");

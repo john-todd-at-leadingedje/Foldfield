@@ -136,8 +136,9 @@ namespace Foldfield.Tests
             molecule.AddComponent<MeshFilter>();
             molecule.AddComponent<MeshRenderer>();
 
-            var view = molecule.AddComponent<WireframeView>();
+            var view = molecule.AddComponent<StructureView>();
             SetField(view, "lineMaterial", LoadMaterial("Wireframe"));
+            SetField(view, "solidMaterial", LoadMaterial("Solid"));
 
             var grab = root.AddComponent<StructureGrab>();
             SetField(grab, "rayMaterial", LoadMaterial("ControllerRay"));

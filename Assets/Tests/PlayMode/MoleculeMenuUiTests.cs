@@ -60,11 +60,14 @@ namespace Foldfield.Tests
             var menu = FindMenu();
             yield return Open(menu);
 
-            for (var i = 0; i < files.Length; i++)
-                Assert.That(FindRow(Label(files[i])), Is.GreaterThanOrEqualTo(0), files[i].name);
-
+            Assert.That(FindRow("Display"), Is.GreaterThanOrEqualTo(0));
+            Assert.That(FindRow("Load"), Is.GreaterThanOrEqualTo(0));
             Assert.That(FindRow("About"), Is.GreaterThanOrEqualTo(0));
             Assert.That(FindRow("Close"), Is.GreaterThanOrEqualTo(0));
+
+            yield return Choose("Load");
+            for (var i = 0; i < files.Length; i++)
+                Assert.That(FindRow(Label(files[i])), Is.GreaterThanOrEqualTo(0), files[i].name);
         }
 
         [UnityTest]
@@ -75,7 +78,7 @@ namespace Foldfield.Tests
             Assert.That(files.Length, Is.GreaterThanOrEqualTo(2));
 
             var menu = FindMenu();
-            var view = Object.FindAnyObjectByType<WireframeView>();
+            var view = Object.FindAnyObjectByType<StructureView>();
             var grab = Object.FindAnyObjectByType<StructureGrab>();
             Assert.That(view, Is.Not.Null);
             Assert.That(grab, Is.Not.Null);
@@ -88,6 +91,7 @@ namespace Foldfield.Tests
             grab.transform.position = home + new Vector3(0.4f, 0f, 0f);
 
             yield return Open(menu);
+            yield return Choose("Load");
             yield return Choose(Label(chosen));
 
             Assert.That(view.StructureFile, Is.EqualTo(chosen));
@@ -103,7 +107,7 @@ namespace Foldfield.Tests
         {
             yield return LoadMenuScene();
             var menu = FindMenu();
-            var view = Object.FindAnyObjectByType<WireframeView>();
+            var view = Object.FindAnyObjectByType<StructureView>();
             Assert.That(view, Is.Not.Null);
             Assert.That(view.StructureFile, Is.Not.Null);
 
@@ -117,6 +121,55 @@ namespace Foldfield.Tests
             Assert.That(body.gameObject.activeSelf, Is.True);
             Assert.That(title.text, Does.Contain(Label(view.StructureFile)));
             Assert.That(body.text.Length, Is.GreaterThan(0));
+        }
+
+        [UnityTest]
+        public IEnumerator StartsAsWireframeAndKeepsTheChosenDisplayWhenAMoleculeLoads()
+        {
+            yield return LoadMenuScene();
+            var files = StructureCatalog.Load();
+            var menu = FindMenu();
+            var view = Object.FindAnyObjectByType<StructureView>();
+            Assert.That(view, Is.Not.Null);
+            Assert.That(view.Representation, Is.EqualTo(RepresentationMode.Wireframe));
+            Assert.That(view.GetComponent<MeshFilter>().sharedMesh.name, Is.EqualTo("Wireframe"));
+
+            yield return Open(menu);
+            yield return Choose("Display");
+            yield return Choose("Surface");
+
+            Assert.That(menu.IsOpen, Is.False);
+            Assert.That(view.Representation, Is.EqualTo(RepresentationMode.Surface));
+            Assert.That(view.GetComponent<MeshFilter>().sharedMesh.name, Is.EqualTo("Surface"));
+            Assert.That(view.GetComponent<MeshFilter>().sharedMesh.vertexCount, Is.GreaterThan(0));
+
+            var chosen = OtherFile(files, view.StructureFile);
+            Assert.That(chosen, Is.Not.Null);
+
+            yield return Open(menu);
+            yield return Choose("Load");
+            yield return Choose(Label(chosen));
+
+            Assert.That(view.StructureFile, Is.EqualTo(chosen));
+            Assert.That(view.Representation, Is.EqualTo(RepresentationMode.Surface));
+            Assert.That(view.GetComponent<MeshFilter>().sharedMesh.name, Is.EqualTo("Surface"));
+        }
+
+        [UnityTest]
+        public IEnumerator SecondaryStructureBuildsACartoonMesh()
+        {
+            yield return LoadMenuScene();
+            var menu = FindMenu();
+            var view = Object.FindAnyObjectByType<StructureView>();
+            Assert.That(view, Is.Not.Null);
+
+            yield return Open(menu);
+            yield return Choose("Display");
+            yield return Choose("Secondary Structure");
+
+            Assert.That(view.Representation, Is.EqualTo(RepresentationMode.SecondaryStructure));
+            Assert.That(view.GetComponent<MeshFilter>().sharedMesh.name, Is.EqualTo("Cartoon"));
+            Assert.That(view.GetComponent<MeshFilter>().sharedMesh.vertexCount, Is.GreaterThan(0));
         }
 
         static IEnumerator LoadMenuScene()

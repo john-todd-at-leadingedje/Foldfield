@@ -12,6 +12,7 @@ namespace Foldfield.Structures
     /// A peptide bond is added from C to N when the next residue in the same chain
     /// has the same insertion code and a sequence number one higher.
     /// Disulfides come from SSBOND records whose symmetry operators are identity.
+    /// HELIX and SHEET ranges are kept for the cartoon representation.
     /// </summary>
     public sealed class PdbStructureParser : IStructureParser
     {
@@ -20,6 +21,8 @@ namespace Foldfield.Structures
             if (source == null) throw new ArgumentNullException(nameof(source));
 
             var disulfides = new List<DisulfideRecord>();
+            var helices = new List<Helix>();
+            var sheets = new List<SheetStrand>();
             var models = new List<ModelBuilder>();
             ModelBuilder current = null;
             string line;
@@ -39,6 +42,16 @@ namespace Foldfield.Structures
                     case "SSBOND":
                         disulfides.Add(ParseDisulfide(line));
                         break;
+                    case "HELIX":
+                        Helix helix;
+                        if (TryParseHelix(line, out helix))
+                            helices.Add(helix);
+                        break;
+                    case "SHEET":
+                        SheetStrand strand;
+                        if (TryParseSheet(line, out strand))
+                            sheets.Add(strand);
+                        break;
                     case "MODEL":
                         current = BeginModel(models, ParseModelNumber(line, models.Count + 1));
                         break;
@@ -46,11 +59,11 @@ namespace Foldfield.Structures
                         current = null;
                         break;
                     case "END":
-                        return Build(models, disulfides);
+                        return Build(models, disulfides, helices, sheets);
                 }
             }
 
-            return Build(models, disulfides);
+            return Build(models, disulfides, helices, sheets);
         }
 
         static ModelBuilder BeginModel(List<ModelBuilder> models, int number)
@@ -122,6 +135,62 @@ namespace Foldfield.Structures
             return trimmed.Length == 0 || trimmed == "1555";
         }
 
+        static bool TryParseHelix(string line, out Helix helix)
+        {
+            helix = null;
+            int start;
+            int end;
+            if (!TryParseInt(line, 22, 4, out start) || !TryParseInt(line, 34, 4, out end))
+                return false;
+
+            var chain = Field(line, 20, 1);
+            var helixClass = 1;
+            int parsedClass;
+            if (TryParseInt(line, 39, 2, out parsedClass))
+                helixClass = parsedClass;
+
+            helix = new Helix(
+                Field(line, 12, 3).Trim(),
+                chain.Length == 0 ? " " : chain,
+                start,
+                Character(line, 26),
+                end,
+                Character(line, 38),
+                helixClass);
+            return true;
+        }
+
+        static bool TryParseSheet(string line, out SheetStrand strand)
+        {
+            strand = null;
+            int start;
+            int end;
+            if (!TryParseInt(line, 23, 4, out start) || !TryParseInt(line, 34, 4, out end))
+                return false;
+
+            var chain = Field(line, 22, 1);
+            var sense = 0;
+            int parsedSense;
+            if (TryParseInt(line, 39, 2, out parsedSense))
+                sense = parsedSense;
+
+            strand = new SheetStrand(
+                Field(line, 12, 3).Trim(),
+                chain.Length == 0 ? " " : chain,
+                start,
+                Character(line, 27),
+                end,
+                Character(line, 38),
+                sense);
+            return true;
+        }
+
+        static bool TryParseInt(string line, int column, int length, out int value)
+        {
+            var text = Field(line, column, length).Trim();
+            return int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
+        }
+
         static int ParseModelNumber(string line, int fallback)
         {
             var text = Field(line, 11, 4).Trim();
@@ -132,7 +201,11 @@ namespace Foldfield.Structures
             return number;
         }
 
-        static Structure Build(List<ModelBuilder> models, List<DisulfideRecord> disulfides)
+        static Structure Build(
+            List<ModelBuilder> models,
+            List<DisulfideRecord> disulfides,
+            List<Helix> helices,
+            List<SheetStrand> sheets)
         {
             var atoms = new List<Atom>();
             var builtModels = new List<Model>();
@@ -144,7 +217,7 @@ namespace Foldfield.Structures
             }
 
             var bonds = AssignBonds(builtModels, disulfides);
-            return new Structure(builtModels, atoms, bonds);
+            return new Structure(builtModels, atoms, bonds, helices, sheets);
         }
 
         static List<Bond> AssignBonds(List<Model> models, List<DisulfideRecord> disulfides)
