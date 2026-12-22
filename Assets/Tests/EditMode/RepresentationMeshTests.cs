@@ -15,6 +15,9 @@ namespace Foldfield.Tests
 
             Assert.That(mesh.vertexCount, Is.GreaterThan(0));
             Assert.That(mesh.name, Is.EqualTo("Surface"));
+            Assert.That(mesh.colors, Has.Some.EqualTo(WireframeMesh.ColorForElement("N")));
+            Assert.That(mesh.colors, Has.Some.EqualTo(WireframeMesh.ColorForElement("O")));
+            Assert.That(mesh.colors, Has.Some.EqualTo(WireframeMesh.ColorForElement("C")));
         }
 
         [Test]

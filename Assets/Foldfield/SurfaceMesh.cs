@@ -10,13 +10,14 @@ namespace Foldfield
     /// Polymer atoms only. Grid spacing starts at 1.2 Å and coarsens if the
     /// molecule would need more than 72 samples on one axis, which keeps
     /// Quest 2 builds in a modest triangle budget.
+    /// Each vertex is colored by the atom whose solvent-accessible sphere
+    /// owns that patch, using the same CPK colors as the wireframe.
     /// </summary>
     static class SurfaceMesh
     {
         const float ProbeAngstroms = 1.4f;
         const float StartSpacing = 1.2f;
         const int MaxAxisSamples = 72;
-        static readonly Color SurfaceColor = new Color(0.55f, 0.72f, 0.84f);
 
         public static Mesh Build(Structure structure, Vector3 centroid)
         {
@@ -69,6 +70,7 @@ namespace Foldfield
 
             var vertices = new List<Vector3>();
             var normals = new List<Vector3>();
+            var colors = new List<Color>();
             var indices = new List<int>();
             var cube = new Vector3[8];
             var values = new float[8];
@@ -97,17 +99,13 @@ namespace Foldfield
                         values[6] = field[Index(x + 1, y + 1, z + 1, nx, ny)];
                         values[7] = field[Index(x, y + 1, z + 1, nx, ny)];
 
-                        Polygonise(cube, values, hash, centroid, vertices, normals, indices);
+                        Polygonise(cube, values, hash, centroid, vertices, normals, colors, indices);
                     }
                 }
             }
 
             if (vertices.Count > 65535)
                 mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-
-            var colors = new Color[vertices.Count];
-            for (var i = 0; i < colors.Length; i++)
-                colors[i] = SurfaceColor;
 
             mesh.SetVertices(vertices);
             mesh.SetNormals(normals);
@@ -127,7 +125,10 @@ namespace Foldfield
                 if (atom.IsHetero)
                     continue;
 
-                atoms.Add(new SurfaceAtom(StructureSpace.ToUnity(atom.Position), Radius(atom.Element) + ProbeAngstroms));
+                atoms.Add(new SurfaceAtom(
+                    StructureSpace.ToUnity(atom.Position),
+                    Radius(atom.Element) + ProbeAngstroms,
+                    WireframeMesh.ColorForElement(atom.Element)));
             }
 
             return atoms;
@@ -152,6 +153,7 @@ namespace Foldfield
             Vector3 centroid,
             List<Vector3> vertices,
             List<Vector3> normals,
+            List<Color> colors,
             List<int> indices)
         {
             var cubeIndex = 0;
@@ -195,6 +197,9 @@ namespace Foldfield
                 normals.Add(Normal(a, hash));
                 normals.Add(Normal(b, hash));
                 normals.Add(Normal(c, hash));
+                colors.Add(ColorAt(a, hash));
+                colors.Add(ColorAt(b, hash));
+                colors.Add(ColorAt(c, hash));
                 indices.Add(start);
                 indices.Add(start + 1);
                 indices.Add(start + 2);
@@ -209,6 +214,22 @@ namespace Foldfield
 
             var t = Mathf.Clamp01(-va / delta);
             return a + (b - a) * t;
+        }
+
+        static Color ColorAt(Vector3 point, AtomHash hash)
+        {
+            var nearest = 1000f;
+            var color = WireframeMesh.ColorForElement("C");
+            hash.Visit(point, atom =>
+            {
+                var distance = Vector3.Distance(point, atom.Position) - atom.Radius;
+                if (distance < nearest)
+                {
+                    nearest = distance;
+                    color = atom.Color;
+                }
+            });
+            return color;
         }
 
         static Vector3 Normal(Vector3 point, AtomHash hash)
@@ -245,14 +266,16 @@ namespace Foldfield
 
         struct SurfaceAtom
         {
-            public SurfaceAtom(Vector3 position, float radius)
+            public SurfaceAtom(Vector3 position, float radius, Color color)
             {
                 Position = position;
                 Radius = radius;
+                Color = color;
             }
 
             public Vector3 Position;
             public float Radius;
+            public Color Color;
         }
 
         sealed class AtomHash
