@@ -14,6 +14,7 @@ namespace Foldfield
     [RequireComponent(typeof(MeshRenderer))]
     [AddComponentMenu("Foldfield/Structure View")]
     [ExecuteAlways]
+    [DefaultExecutionOrder(-200)]
     public sealed class StructureView : MonoBehaviour
     {
         public const string SampleFolder = StructureCatalog.AssetFolder;
@@ -41,9 +42,15 @@ namespace Foldfield
             get { return representation; }
         }
 
-        void OnEnable()
+        void Awake()
         {
             Rebuild();
+        }
+
+        void OnEnable()
+        {
+            if (mesh == null)
+                Rebuild();
         }
 
         void OnDisable()

@@ -24,6 +24,29 @@ namespace Foldfield.Tests
         }
 
         [UnityTest]
+        public IEnumerator GrabBoxStaysReadyAfterTheDisplayChanges()
+        {
+            var grab = FindGrab();
+            var view = Object.FindAnyObjectByType<StructureView>();
+            Assert.That(view, Is.Not.Null);
+            AssertRayHitsBox(grab);
+
+            view.SetRepresentation(RepresentationMode.Surface);
+            grab.RefreshBounds();
+            yield return null;
+
+            Assert.That(grab.GripsForTests, Is.Not.Null);
+            Assert.That(grab.GripsForTests.Length, Is.EqualTo(2));
+            AssertRayHitsBox(grab);
+
+            view.SetRepresentation(RepresentationMode.SecondaryStructure);
+            grab.RefreshBounds();
+            yield return null;
+
+            AssertRayHitsBox(grab);
+        }
+
+        [UnityTest]
         public IEnumerator TwoHandsZoomTheStructureWithTheirSeparation()
         {
             var grab = FindGrab();
@@ -71,6 +94,20 @@ namespace Foldfield.Tests
             Assert.That(grab.GripsForTests, Is.Not.Null);
             Assert.That(grab.GripsForTests.Length, Is.EqualTo(2));
             return grab;
+        }
+
+        static void AssertRayHitsBox(StructureGrab grab)
+        {
+            var box = grab.GetComponent<BoxCollider>();
+            Assert.That(box, Is.Not.Null);
+            Assert.That(box.size.x, Is.GreaterThan(0.05f));
+            Assert.That(box.size.y, Is.GreaterThan(0.05f));
+            Assert.That(box.size.z, Is.GreaterThan(0.05f));
+
+            Physics.SyncTransforms();
+            var origin = box.bounds.center + Vector3.back * 2f;
+            var ray = new Ray(origin, Vector3.forward);
+            Assert.That(box.Raycast(ray, out _, 8f), Is.True);
         }
 
         static void PlaceHands(ControllerGrip left, ControllerGrip right, float separation)
