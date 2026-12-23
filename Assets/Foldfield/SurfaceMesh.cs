@@ -7,7 +7,7 @@ namespace Foldfield
     /// <summary>
     /// Solvent-accessible approximation: marching cubes on the union of
     /// atom spheres expanded by a 1.4 Å water probe.
-    /// Polymer atoms only. Grid spacing starts at 1.2 Å and coarsens if the
+    /// Grid spacing starts at 1.2 Å and coarsens if the
     /// molecule would need more than 72 samples on one axis, which keeps
     /// Quest 2 builds in a modest triangle budget.
     /// Each vertex is colored by the atom whose solvent-accessible sphere
@@ -21,7 +21,12 @@ namespace Foldfield
 
         public static Mesh Build(Structure structure, Vector3 centroid)
         {
-            var atoms = PolymerAtoms(structure);
+            return Build(structure, centroid, StructurePart.Chain);
+        }
+
+        public static Mesh Build(Structure structure, Vector3 centroid, StructurePart part)
+        {
+            var atoms = AtomsFor(structure, part);
             var mesh = new Mesh();
             mesh.name = "Surface";
             if (atoms.Count == 0)
@@ -115,14 +120,14 @@ namespace Foldfield
             return mesh;
         }
 
-        static List<SurfaceAtom> PolymerAtoms(Structure structure)
+        static List<SurfaceAtom> AtomsFor(Structure structure, StructurePart part)
         {
             var atoms = new List<SurfaceAtom>();
             var source = structure.Atoms;
             for (var i = 0; i < source.Count; i++)
             {
                 var atom = source[i];
-                if (atom.IsHetero)
+                if (!StructureParts.Matches(atom, part))
                     continue;
 
                 atoms.Add(new SurfaceAtom(

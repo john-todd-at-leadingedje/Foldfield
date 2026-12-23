@@ -124,24 +124,35 @@ namespace Foldfield.Tests
         }
 
         [UnityTest]
-        public IEnumerator StartsAsWireframeAndKeepsTheChosenDisplayWhenAMoleculeLoads()
+        public IEnumerator StartsAsRibbonAndKeepsTheChosenDisplaysWhenAMoleculeLoads()
         {
             yield return LoadMenuScene();
             var files = StructureCatalog.Load();
             var menu = FindMenu();
             var view = Object.FindAnyObjectByType<StructureView>();
             Assert.That(view, Is.Not.Null);
-            Assert.That(view.Representation, Is.EqualTo(RepresentationMode.Wireframe));
-            Assert.That(view.GetComponent<MeshFilter>().sharedMesh.name, Is.EqualTo("Wireframe"));
+            Assert.That(view.ChainRepresentation, Is.EqualTo(RepresentationMode.SecondaryStructure));
+            Assert.That(view.CofactorRepresentation, Is.EqualTo(RepresentationMode.Surface));
+            Assert.That(view.SolventRepresentation, Is.EqualTo(RepresentationMode.Hidden));
+            Assert.That(view.MeshOf(StructurePart.Chain).name, Is.EqualTo("Cartoon"));
 
             yield return Open(menu);
             yield return Choose("Display");
+            Assert.That(FindRow("Chain: Ribbon"), Is.GreaterThanOrEqualTo(0));
+            Assert.That(FindRow("Cofactor: Surface"), Is.GreaterThanOrEqualTo(0));
+            Assert.That(FindRow("Solvent: Hidden"), Is.GreaterThanOrEqualTo(0));
+
+            yield return Choose("Chain");
             yield return Choose("Surface");
 
+            Assert.That(menu.IsOpen, Is.True);
+            Assert.That(view.ChainRepresentation, Is.EqualTo(RepresentationMode.Surface));
+            Assert.That(view.MeshOf(StructurePart.Chain).name, Is.EqualTo("Surface"));
+            Assert.That(view.MeshOf(StructurePart.Chain).vertexCount, Is.GreaterThan(0));
+
+            yield return Choose("Back");
+            yield return Choose("Close");
             Assert.That(menu.IsOpen, Is.False);
-            Assert.That(view.Representation, Is.EqualTo(RepresentationMode.Surface));
-            Assert.That(view.GetComponent<MeshFilter>().sharedMesh.name, Is.EqualTo("Surface"));
-            Assert.That(view.GetComponent<MeshFilter>().sharedMesh.vertexCount, Is.GreaterThan(0));
 
             var chosen = OtherFile(files, view.StructureFile);
             Assert.That(chosen, Is.Not.Null);
@@ -151,12 +162,13 @@ namespace Foldfield.Tests
             yield return Choose(Label(chosen));
 
             Assert.That(view.StructureFile, Is.EqualTo(chosen));
-            Assert.That(view.Representation, Is.EqualTo(RepresentationMode.Surface));
-            Assert.That(view.GetComponent<MeshFilter>().sharedMesh.name, Is.EqualTo("Surface"));
+            Assert.That(view.ChainRepresentation, Is.EqualTo(RepresentationMode.Surface));
+            Assert.That(view.CofactorRepresentation, Is.EqualTo(RepresentationMode.Surface));
+            Assert.That(view.MeshOf(StructurePart.Chain).name, Is.EqualTo("Surface"));
         }
 
         [UnityTest]
-        public IEnumerator SecondaryStructureBuildsACartoonMesh()
+        public IEnumerator RibbonBuildsACartoonMesh()
         {
             yield return LoadMenuScene();
             var menu = FindMenu();
@@ -165,11 +177,50 @@ namespace Foldfield.Tests
 
             yield return Open(menu);
             yield return Choose("Display");
-            yield return Choose("Secondary Structure");
+            yield return Choose("Chain");
+            yield return Choose("Wireframe");
+            yield return Choose("Ribbon");
 
-            Assert.That(view.Representation, Is.EqualTo(RepresentationMode.SecondaryStructure));
-            Assert.That(view.GetComponent<MeshFilter>().sharedMesh.name, Is.EqualTo("Cartoon"));
-            Assert.That(view.GetComponent<MeshFilter>().sharedMesh.vertexCount, Is.GreaterThan(0));
+            Assert.That(view.ChainRepresentation, Is.EqualTo(RepresentationMode.SecondaryStructure));
+            Assert.That(view.MeshOf(StructurePart.Chain).name, Is.EqualTo("Cartoon"));
+            Assert.That(view.MeshOf(StructurePart.Chain).vertexCount, Is.GreaterThan(0));
+        }
+
+        [UnityTest]
+        public IEnumerator ChainAndCofactorCanUseDifferentDisplays()
+        {
+            yield return LoadMenuScene();
+            var menu = FindMenu();
+            var view = Object.FindAnyObjectByType<StructureView>();
+            var het = FileNamed("sample-het");
+            Assert.That(view, Is.Not.Null);
+            Assert.That(het, Is.Not.Null);
+            Assert.That(view.Load(het), Is.True);
+
+            Assert.That(view.MeshOf(StructurePart.Chain).name, Is.EqualTo("Cartoon"));
+            Assert.That(view.MeshOf(StructurePart.Cofactor).name, Is.EqualTo("Surface"));
+            Assert.That(view.MeshOf(StructurePart.Cofactor).vertexCount, Is.GreaterThan(0));
+            Assert.That(view.MeshOf(StructurePart.Solvent), Is.Null);
+
+            yield return Open(menu);
+            yield return Choose("Display");
+            yield return Choose("Chain");
+            yield return Choose("Hidden");
+            yield return Choose("Back");
+            yield return Choose("Cofactor");
+            yield return Choose("Wireframe");
+            yield return Choose("Back");
+            yield return Choose("Solvent");
+            yield return Choose("Wireframe");
+
+            Assert.That(view.ChainRepresentation, Is.EqualTo(RepresentationMode.Hidden));
+            Assert.That(view.CofactorRepresentation, Is.EqualTo(RepresentationMode.Wireframe));
+            Assert.That(view.SolventRepresentation, Is.EqualTo(RepresentationMode.Wireframe));
+            Assert.That(view.MeshOf(StructurePart.Chain), Is.Null);
+            Assert.That(view.MeshOf(StructurePart.Cofactor).name, Is.EqualTo("Wireframe"));
+            Assert.That(view.MeshOf(StructurePart.Cofactor).vertexCount, Is.GreaterThan(0));
+            Assert.That(view.MeshOf(StructurePart.Solvent).name, Is.EqualTo("Wireframe"));
+            Assert.That(view.MeshOf(StructurePart.Solvent).vertexCount, Is.GreaterThan(0));
         }
 
         static IEnumerator LoadMenuScene()
@@ -273,6 +324,18 @@ namespace Foldfield.Tests
             }
 
             return rows.ToArray();
+        }
+
+        static TextAsset FileNamed(string name)
+        {
+            var files = StructureCatalog.Load();
+            for (var i = 0; i < files.Length; i++)
+            {
+                if (files[i] != null && files[i].name == name)
+                    return files[i];
+            }
+
+            return null;
         }
 
         static TextAsset OtherFile(TextAsset[] files, TextAsset current)

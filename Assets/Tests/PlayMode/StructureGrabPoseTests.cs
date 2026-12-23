@@ -31,7 +31,7 @@ namespace Foldfield.Tests
             Assert.That(view, Is.Not.Null);
             AssertRayHitsBox(grab);
 
-            view.SetRepresentation(RepresentationMode.Surface);
+            view.SetPartRepresentation(StructurePart.Chain, RepresentationMode.Surface);
             grab.RefreshBounds();
             yield return null;
 
@@ -39,7 +39,7 @@ namespace Foldfield.Tests
             Assert.That(grab.GripsForTests.Length, Is.EqualTo(2));
             AssertRayHitsBox(grab);
 
-            view.SetRepresentation(RepresentationMode.SecondaryStructure);
+            view.SetPartRepresentation(StructurePart.Chain, RepresentationMode.SecondaryStructure);
             grab.RefreshBounds();
             yield return null;
 

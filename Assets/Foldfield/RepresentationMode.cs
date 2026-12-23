@@ -4,6 +4,7 @@ namespace Foldfield
     {
         Wireframe,
         Surface,
-        SecondaryStructure
+        SecondaryStructure,
+        Hidden
     }
 }

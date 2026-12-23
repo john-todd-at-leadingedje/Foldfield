@@ -5,9 +5,9 @@ using UnityEngine;
 namespace Foldfield
 {
     /// <summary>
-    /// Reads a PDB text asset and draws the current representation.
-    /// Startup is wireframe. Surface and secondary structure stay selected
-    /// when a different molecule is loaded.
+    /// Reads a PDB text asset and draws the chain, cofactors, and solvent.
+    /// Startup is ribbon for the chain, surface for cofactors, and hidden solvent.
+    /// The chosen displays stay when a different molecule is loaded.
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(MeshFilter))]
@@ -23,10 +23,11 @@ namespace Foldfield
         [SerializeField] Material lineMaterial;
         [SerializeField] Material solidMaterial;
         [SerializeField] float widthMeters = 0.003f;
-        [SerializeField] RepresentationMode representation = RepresentationMode.Wireframe;
+        [SerializeField] RepresentationMode chainRepresentation = RepresentationMode.SecondaryStructure;
+        [SerializeField] RepresentationMode cofactorRepresentation = RepresentationMode.Surface;
+        [SerializeField] RepresentationMode solventRepresentation = RepresentationMode.Hidden;
 
-        Mesh mesh;
-        Material runtimeMaterial;
+        readonly PartView[] parts = new PartView[3];
 
         public TextAsset StructureFile
         {
@@ -37,9 +38,24 @@ namespace Foldfield
 
         public PdbSummary Summary { get; private set; }
 
+        public RepresentationMode ChainRepresentation
+        {
+            get { return chainRepresentation; }
+        }
+
+        public RepresentationMode CofactorRepresentation
+        {
+            get { return cofactorRepresentation; }
+        }
+
+        public RepresentationMode SolventRepresentation
+        {
+            get { return solventRepresentation; }
+        }
+
         public RepresentationMode Representation
         {
-            get { return representation; }
+            get { return chainRepresentation; }
         }
 
         void Awake()
@@ -49,7 +65,7 @@ namespace Foldfield
 
         void OnEnable()
         {
-            if (mesh == null)
+            if (Current == null || parts[0] == null)
                 Rebuild();
         }
 
@@ -59,10 +75,15 @@ namespace Foldfield
             if (filter != null)
                 filter.sharedMesh = null;
 
-            DestroyOwned(mesh);
-            DestroyOwned(runtimeMaterial);
-            mesh = null;
-            runtimeMaterial = null;
+            ReleasePartMeshes();
+            Current = null;
+            Summary = null;
+        }
+
+        void OnDestroy()
+        {
+            ReleasePartMeshes();
+            DestroyPartRoots();
         }
 
         public bool Load(TextAsset file)
@@ -85,17 +106,87 @@ namespace Foldfield
             }
 
             structureFile = file;
-            ApplyMesh(structure, summary);
+            ApplyMeshes(structure, summary);
             return true;
+        }
+
+        public RepresentationMode RepresentationOf(StructurePart part)
+        {
+            switch (part)
+            {
+                case StructurePart.Cofactor:
+                    return cofactorRepresentation;
+                case StructurePart.Solvent:
+                    return solventRepresentation;
+                default:
+                    return chainRepresentation;
+            }
         }
 
         public void SetRepresentation(RepresentationMode mode)
         {
-            representation = mode;
+            SetPartRepresentation(StructurePart.Chain, mode);
+        }
+
+        public void SetPartRepresentation(StructurePart part, RepresentationMode mode)
+        {
+            mode = Clamp(part, mode);
+            switch (part)
+            {
+                case StructurePart.Cofactor:
+                    cofactorRepresentation = mode;
+                    break;
+                case StructurePart.Solvent:
+                    solventRepresentation = mode;
+                    break;
+                default:
+                    chainRepresentation = mode;
+                    break;
+            }
+
             if (Current != null)
-                ApplyMesh(Current, Summary);
+                ApplyMeshes(Current, Summary);
             else
                 Rebuild();
+        }
+
+        public Mesh MeshOf(StructurePart part)
+        {
+            var view = parts[(int)part];
+            return view != null && view.Filter != null ? view.Filter.sharedMesh : null;
+        }
+
+        public bool TryVisibleBounds(out Bounds bounds)
+        {
+            bounds = new Bounds();
+            var found = false;
+            for (var i = 0; i < parts.Length; i++)
+            {
+                var view = parts[i];
+                if (view == null || view.Filter == null || view.Filter.sharedMesh == null)
+                    continue;
+                if (!view.Root.activeSelf || view.Filter.sharedMesh.vertexCount == 0)
+                    continue;
+
+                Encapsulate(view.Filter.sharedMesh.bounds, ref bounds, ref found);
+            }
+
+            return found;
+        }
+
+        public Material VisibleMaterial()
+        {
+            for (var i = 0; i < parts.Length; i++)
+            {
+                var view = parts[i];
+                if (view == null || view.Renderer == null || !view.Root.activeSelf)
+                    continue;
+                if (view.Renderer.sharedMaterial != null)
+                    return view.Renderer.sharedMaterial;
+            }
+
+            var renderer = GetComponent<MeshRenderer>();
+            return renderer != null ? renderer.sharedMaterial : null;
         }
 
         void Rebuild()
@@ -118,7 +209,7 @@ namespace Foldfield
                 return;
             }
 
-            ApplyMesh(structure, summary);
+            ApplyMeshes(structure, summary);
         }
 
         bool TryRead(string text, out Structure structure, out PdbSummary summary)
@@ -143,49 +234,167 @@ namespace Foldfield
             return true;
         }
 
-        void ApplyMesh(Structure structure, PdbSummary summary)
+        void ApplyMeshes(Structure structure, PdbSummary summary)
         {
             var centroid = StructureSpace.Centroid(structure);
+            HideRootRenderer();
+            ApplyPart(StructurePart.Chain, chainRepresentation, structure, centroid);
+            ApplyPart(StructurePart.Cofactor, cofactorRepresentation, structure, centroid);
+            ApplyPart(StructurePart.Solvent, solventRepresentation, structure, centroid);
+            Current = structure;
+            Summary = summary;
+        }
+
+        void ApplyPart(StructurePart part, RepresentationMode mode, Structure structure, Vector3 centroid)
+        {
+            var view = EnsurePart(part);
+            DestroyOwned(view.Mesh);
+            DestroyOwned(view.Material);
+            view.Mesh = null;
+            view.Material = null;
+            view.Filter.sharedMesh = null;
+            view.Renderer.sharedMaterial = null;
+
+            if (mode == RepresentationMode.Hidden)
+            {
+                view.Root.SetActive(false);
+                return;
+            }
+
             Mesh next;
-            switch (representation)
+            switch (mode)
             {
                 case RepresentationMode.Surface:
-                    next = SurfaceMesh.Build(structure, centroid);
+                    next = SurfaceMesh.Build(structure, centroid, part);
                     break;
                 case RepresentationMode.SecondaryStructure:
                     next = CartoonMesh.Build(structure, centroid);
-                    if (!structure.HasSecondaryStructure)
+                    if (part == StructurePart.Chain && !structure.HasSecondaryStructure)
                         Debug.Log("This PDB file has no HELIX or SHEET records. The cartoon shows the backbone as coil.", this);
                     break;
                 default:
-                    next = WireframeMesh.Build(structure, centroid, widthMeters);
+                    next = WireframeMesh.Build(structure, centroid, widthMeters, part);
                     break;
             }
 
             next.hideFlags = HideFlags.HideAndDontSave;
-            var previousMesh = mesh;
-            var previousMaterial = runtimeMaterial;
-            mesh = next;
-            GetComponent<MeshFilter>().sharedMesh = mesh;
-            Current = structure;
-            Summary = summary;
+            view.Mesh = next;
+            view.Filter.sharedMesh = next;
 
-            var material = CreateMaterial();
+            var material = CreateMaterial(mode);
             if (material == null)
             {
                 Debug.LogError("The molecule material is missing. The mesh was built but cannot be drawn.", this);
-                DestroyOwned(previousMesh);
+                view.Root.SetActive(false);
                 return;
             }
 
             material.hideFlags = HideFlags.HideAndDontSave;
-            if (representation == RepresentationMode.Wireframe)
+            if (mode == RepresentationMode.Wireframe)
                 material.SetFloat("_Width", widthMeters);
 
-            GetComponent<MeshRenderer>().sharedMaterial = material;
-            runtimeMaterial = material;
-            DestroyOwned(previousMesh);
-            DestroyOwned(previousMaterial);
+            view.Material = material;
+            view.Renderer.sharedMaterial = material;
+            view.Root.SetActive(next.vertexCount > 0);
+        }
+
+        PartView EnsurePart(StructurePart part)
+        {
+            var index = (int)part;
+            if (parts[index] != null && parts[index].Root != null)
+                return parts[index];
+
+            var name = StructureParts.Label(part);
+            var existing = transform.Find(name);
+            GameObject root;
+            if (existing != null)
+            {
+                root = existing.gameObject;
+            }
+            else
+            {
+                root = new GameObject(name);
+                root.transform.SetParent(transform, false);
+                root.hideFlags = HideFlags.DontSave;
+            }
+
+            var filter = root.GetComponent<MeshFilter>();
+            if (filter == null)
+                filter = root.AddComponent<MeshFilter>();
+
+            var renderer = root.GetComponent<MeshRenderer>();
+            if (renderer == null)
+                renderer = root.AddComponent<MeshRenderer>();
+
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+
+            var view = new PartView
+            {
+                Root = root,
+                Filter = filter,
+                Renderer = renderer
+            };
+            parts[index] = view;
+            return view;
+        }
+
+        void HideRootRenderer()
+        {
+            var filter = GetComponent<MeshFilter>();
+            if (filter != null)
+                filter.sharedMesh = null;
+
+            var renderer = GetComponent<MeshRenderer>();
+            if (renderer != null)
+                renderer.enabled = false;
+        }
+
+        void ReleasePartMeshes()
+        {
+            for (var i = 0; i < parts.Length; i++)
+            {
+                var view = parts[i];
+                if (view == null)
+                    continue;
+
+                if (view.Filter != null)
+                    view.Filter.sharedMesh = null;
+                if (view.Renderer != null)
+                    view.Renderer.sharedMaterial = null;
+                if (view.Root != null)
+                    view.Root.SetActive(false);
+
+                DestroyOwned(view.Mesh);
+                DestroyOwned(view.Material);
+                view.Mesh = null;
+                view.Material = null;
+            }
+        }
+
+        void DestroyPartRoots()
+        {
+            for (var i = 0; i < parts.Length; i++)
+            {
+                var view = parts[i];
+                if (view != null && view.Root != null)
+                    DestroyOwned(view.Root);
+
+                parts[i] = null;
+            }
+        }
+
+        static void Encapsulate(Bounds meshBounds, ref Bounds bounds, ref bool found)
+        {
+            if (!found)
+            {
+                bounds = meshBounds;
+                found = true;
+                return;
+            }
+
+            bounds.Encapsulate(meshBounds.min);
+            bounds.Encapsulate(meshBounds.max);
         }
 
         string LoadText()
@@ -197,9 +406,9 @@ namespace Foldfield
             return structureFile != null ? structureFile.text : null;
         }
 
-        Material CreateMaterial()
+        Material CreateMaterial(RepresentationMode mode)
         {
-            if (representation == RepresentationMode.Wireframe)
+            if (mode == RepresentationMode.Wireframe)
             {
                 if (lineMaterial != null)
                     return new Material(lineMaterial);
@@ -215,6 +424,14 @@ namespace Foldfield
             return solid != null ? new Material(solid) : null;
         }
 
+        static RepresentationMode Clamp(StructurePart part, RepresentationMode mode)
+        {
+            if (part != StructurePart.Chain && mode == RepresentationMode.SecondaryStructure)
+                return RepresentationMode.Wireframe;
+
+            return mode;
+        }
+
         void DestroyOwned(UnityEngine.Object owned)
         {
             if (owned == null)
@@ -224,6 +441,15 @@ namespace Foldfield
                 Destroy(owned);
             else
                 DestroyImmediate(owned);
+        }
+
+        sealed class PartView
+        {
+            public GameObject Root;
+            public MeshFilter Filter;
+            public MeshRenderer Renderer;
+            public Mesh Mesh;
+            public Material Material;
         }
     }
 }

@@ -10,8 +10,9 @@ namespace Foldfield
 {
     /// <summary>
     /// Left menu button opens Display, Load, and About.
-    /// Display chooses wireframe, surface, or secondary structure.
-    /// Load lists the PDB files. The chosen representation stays when a molecule is loaded.
+    /// Display sets the chain, cofactor, and solvent independently.
+    /// Each part can be hidden, wireframe, or surface. The chain can also be a ribbon.
+    /// Load lists the PDB files. The chosen displays stay when a molecule is loaded.
     /// The thumbstick or the ray moves the highlight. The trigger accepts it.
     /// </summary>
     [DisallowMultipleComponent]
@@ -90,12 +91,7 @@ namespace Foldfield
                 return;
 
             if (Pressed(m_BackButton, ref m_BackWasDown, OVRInput.Button.Two, OVRInput.Controller.Touch))
-            {
-                if (m_Page != MenuPage.Root)
-                    ShowRoot();
-                else
-                    Close();
-            }
+                GoBack();
         }
 
         void LateUpdate()
@@ -245,11 +241,33 @@ namespace Foldfield
             m_Title.text = "Display";
             m_Body.gameObject.SetActive(false);
             ClearRows();
-            AddRepresentationRow("Wireframe", RepresentationMode.Wireframe);
-            AddRepresentationRow("Surface", RepresentationMode.Surface);
-            AddRepresentationRow("Secondary Structure", RepresentationMode.SecondaryStructure);
+            AddPartRow(StructurePart.Chain);
+            AddPartRow(StructurePart.Cofactor);
+            AddPartRow(StructurePart.Solvent);
             AddRow("Back", RowKind.Back, null, RepresentationMode.Wireframe);
             AddRow("Close", RowKind.Close, null, RepresentationMode.Wireframe);
+        }
+
+        void ShowPart(StructurePart part)
+        {
+            m_Page = PageFor(part);
+            m_Title.text = StructureParts.Label(part);
+            m_Body.gameObject.SetActive(false);
+            ClearRows();
+            AddRepresentationRow("Hidden", part, RepresentationMode.Hidden);
+            AddRepresentationRow("Wireframe", part, RepresentationMode.Wireframe);
+            AddRepresentationRow("Surface", part, RepresentationMode.Surface);
+            if (part == StructurePart.Chain)
+                AddRepresentationRow("Ribbon", part, RepresentationMode.SecondaryStructure);
+            AddRow("Back", RowKind.Back, null, RepresentationMode.Wireframe);
+            AddRow("Close", RowKind.Close, null, RepresentationMode.Wireframe);
+        }
+
+        void AddPartRow(StructurePart part)
+        {
+            var mode = view != null ? view.RepresentationOf(part) : RepresentationMode.Hidden;
+            var label = StructureParts.Label(part) + ": " + StructureParts.RepresentationLabel(mode);
+            AddRow(label, RowKind.OpenPart, null, mode, part);
         }
 
         void ShowLoad()
@@ -296,12 +314,12 @@ namespace Foldfield
             AddRow("Close", RowKind.Close, null, RepresentationMode.Wireframe);
         }
 
-        void AddRepresentationRow(string label, RepresentationMode mode)
+        void AddRepresentationRow(string label, StructurePart part, RepresentationMode mode)
         {
-            if (view != null && view.Representation == mode)
+            if (view != null && view.RepresentationOf(part) == mode)
                 label += "    Current";
 
-            AddRow(label, RowKind.Representation, null, mode);
+            AddRow(label, RowKind.Representation, null, mode, part);
         }
 
         void Activate(int index)
@@ -318,8 +336,11 @@ namespace Foldfield
                 case RowKind.OpenLoad:
                     ShowLoad();
                     break;
+                case RowKind.OpenPart:
+                    ShowPart(row.Part);
+                    break;
                 case RowKind.Representation:
-                    ChooseRepresentation(row.Mode);
+                    ChooseRepresentation(row.Part, row.Mode);
                     break;
                 case RowKind.Load:
                     Load(row.File);
@@ -328,7 +349,7 @@ namespace Foldfield
                     ShowAbout();
                     break;
                 case RowKind.Back:
-                    ShowRoot();
+                    GoBack();
                     break;
                 case RowKind.Close:
                     Close();
@@ -336,16 +357,39 @@ namespace Foldfield
             }
         }
 
-        void ChooseRepresentation(RepresentationMode mode)
+        void ChooseRepresentation(StructurePart part, RepresentationMode mode)
         {
             if (view == null)
                 return;
 
-            view.SetRepresentation(mode);
+            view.SetPartRepresentation(part, mode);
             if (grab != null)
                 grab.RefreshBounds();
 
-            Close();
+            ShowPart(part);
+        }
+
+        void GoBack()
+        {
+            if (m_Page == MenuPage.Chain || m_Page == MenuPage.Cofactor || m_Page == MenuPage.Solvent)
+                ShowDisplay();
+            else if (m_Page != MenuPage.Root)
+                ShowRoot();
+            else
+                Close();
+        }
+
+        static MenuPage PageFor(StructurePart part)
+        {
+            switch (part)
+            {
+                case StructurePart.Cofactor:
+                    return MenuPage.Cofactor;
+                case StructurePart.Solvent:
+                    return MenuPage.Solvent;
+                default:
+                    return MenuPage.Chain;
+            }
         }
 
         void Load(TextAsset file)
@@ -504,6 +548,11 @@ namespace Foldfield
 
         void AddRow(string label, RowKind kind, TextAsset file, RepresentationMode mode)
         {
+            AddRow(label, kind, file, mode, StructurePart.Chain);
+        }
+
+        void AddRow(string label, RowKind kind, TextAsset file, RepresentationMode mode, StructurePart part)
+        {
             var width = PanelWidth - 80f;
             var y = RowPosition(kind);
             var image = CreateImage(m_Root.transform, label, RowColor, new Vector2(0f, y), new Vector2(width, RowHeight));
@@ -523,7 +572,7 @@ namespace Foldfield
             captionRect.offsetMax = new Vector2(-28f, 0f);
             caption.text = label;
 
-            m_Rows.Add(new Row { Kind = kind, File = file, Mode = mode, View = row });
+            m_Rows.Add(new Row { Kind = kind, File = file, Mode = mode, Part = part, View = row });
         }
 
         float RowPosition(RowKind kind)
@@ -735,6 +784,7 @@ namespace Foldfield
             public RowKind Kind;
             public TextAsset File;
             public RepresentationMode Mode;
+            public StructurePart Part;
             public MenuRow View;
         }
 
@@ -742,6 +792,7 @@ namespace Foldfield
         {
             Display,
             OpenLoad,
+            OpenPart,
             Representation,
             Load,
             About,
@@ -753,6 +804,9 @@ namespace Foldfield
         {
             Root,
             Display,
+            Chain,
+            Cofactor,
+            Solvent,
             Load,
             About
         }

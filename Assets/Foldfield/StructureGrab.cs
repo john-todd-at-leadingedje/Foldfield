@@ -432,8 +432,8 @@ namespace Foldfield
         bool PrepareTarget()
         {
             var view = GetComponentInChildren<StructureView>(true);
-            var filter = view != null ? view.GetComponent<MeshFilter>() : null;
-            if (filter == null || filter.sharedMesh == null)
+            Bounds meshBounds;
+            if (view == null || !view.TryVisibleBounds(out meshBounds))
             {
                 if (!m_LoggedMissingMesh)
                 {
@@ -446,7 +446,7 @@ namespace Foldfield
 
             m_LoggedMissingMesh = false;
 
-            var bounds = LocalMeshBounds(filter);
+            var bounds = LocalMeshBounds(view.transform, meshBounds);
             bounds.Expand(0.05f);
 
             if (m_Box == null)
@@ -459,7 +459,7 @@ namespace Foldfield
             m_Box.enabled = false;
             m_Box.enabled = true;
             Physics.SyncTransforms();
-            m_Edges = BoundsEdges.Create(transform, m_Box, view.GetComponent<MeshRenderer>().sharedMaterial);
+            m_Edges = BoundsEdges.Create(transform, m_Box, view.VisibleMaterial());
             Debug.Log(
                 "Structure bounds cage is "
                 + m_Box.size.x.ToString("F2") + " by "
@@ -469,10 +469,9 @@ namespace Foldfield
             return true;
         }
 
-        Bounds LocalMeshBounds(MeshFilter filter)
+        Bounds LocalMeshBounds(Transform meshTransform, Bounds meshBounds)
         {
-            var meshBounds = filter.sharedMesh.bounds;
-            var bounds = new Bounds(transform.InverseTransformPoint(filter.transform.TransformPoint(meshBounds.center)), Vector3.zero);
+            var bounds = new Bounds(transform.InverseTransformPoint(meshTransform.TransformPoint(meshBounds.center)), Vector3.zero);
             var extents = meshBounds.extents;
             for (var x = -1; x <= 1; x += 2)
             {
@@ -481,7 +480,7 @@ namespace Foldfield
                     for (var z = -1; z <= 1; z += 2)
                     {
                         var corner = meshBounds.center + Vector3.Scale(extents, new Vector3(x, y, z));
-                        bounds.Encapsulate(transform.InverseTransformPoint(filter.transform.TransformPoint(corner)));
+                        bounds.Encapsulate(transform.InverseTransformPoint(meshTransform.TransformPoint(corner)));
                     }
                 }
             }

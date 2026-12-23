@@ -1,0 +1,17 @@
+HEADER    TEST SAMPLE                             22-DEC-26   SAMH
+TITLE     ALANINE WITH LIGAND CALCIUM AND WATER
+ATOM      1  N   ALA A   1       0.000   0.000   0.000  1.00  0.00           N
+ATOM      2  CA  ALA A   1       1.458   0.000   0.000  1.00  0.00           C
+ATOM      3  C   ALA A   1       2.009   1.420   0.000  1.00  0.00           C
+ATOM      4  O   ALA A   1       1.251   2.390   0.000  1.00  0.00           O
+ATOM      5  CB  ALA A   1       1.988  -0.773   1.207  1.00  0.00           C
+ATOM      6  N   ALA A   2       3.332   1.540   0.000  1.00  0.00           N
+ATOM      7  CA  ALA A   2       4.009   2.830   0.000  1.00  0.00           C
+ATOM      8  C   ALA A   2       5.520   2.700   0.000  1.00  0.00           C
+ATOM      9  O   ALA A   2       6.100   1.620   0.000  1.00  0.00           O
+ATOM     10  CB  ALA A   2       3.479   3.603   1.207  1.00  0.00           C
+HETATM   11 CA    CA A 101       6.200   3.000   0.000  1.00  0.00          CA
+HETATM   12  O   HOH A 201       6.200  -3.000   0.000  1.00  0.00           O
+HETATM   13  C1  LIG A 301       8.000   0.000   0.000  1.00  0.00           C
+HETATM   14  C2  LIG A 301       9.400   0.000   0.000  1.00  0.00           C
+END
