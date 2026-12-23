@@ -1,0 +1,34 @@
+---
+description: Keep zoom, translate, and rotate working after menu display changes
+globs: Assets/Foldfield/StructureGrab.cs,Assets/Foldfield/MoleculeMenu.cs,Assets/Foldfield/StructureView.cs,Assets/Tests/PlayMode/StructureGrabPoseTests.cs,Assets/Tests/PlayMode/MoleculeMenuUiTests.cs
+alwaysApply: false
+---
+
+# Structure grab after display changes
+
+Zoom, translate, and rotate all go through `StructureGrab`. A grip takes the hold box. One hand translates. Two hands zoom and rotate. The menu uses the thumbstick and trigger.
+
+## What breaks
+
+Display changes rebuild the molecule meshes. Grab then loses the hold target, or the open menu swallows the grip rays.
+
+This has broken in three ways:
+
+1. `StructureView` used to build its mesh in `OnEnable`, after `StructureGrab.Start`. If `PrepareTarget` failed, `Start` returned before creating the controller rays. Zoom, rotate, and translate never came up.
+2. After a representation switch, grab still looked at the old root `MeshFilter`. The hold box went stale or disappeared, so the rays missed.
+3. Independent chain, cofactor, and solvent displays moved the meshes onto child objects and cleared the root `MeshFilter`. Choosing a display also leaves the menu open. The panel used to sit in front of the molecule and `ClaimRay` cancelled every grip that crossed it.
+
+## How it is fixed
+
+- `StructureView` builds in `Awake` with execution order `-200`. `StructureGrab` uses `-100`.
+- `StructureGrab.Start` still creates the controller rays when the mesh is late. `LateUpdate` retries `PrepareTarget`.
+- `RefreshBounds` rebuilds the box from `StructureView.TryVisibleBounds`, which unions the visible Chain, Cofactor, and Solvent meshes. If that rebuild fails, the previous cage stays.
+- Every menu path that rebuilds meshes calls `grab.RefreshBounds()`: representation changes and molecule loads.
+- The menu opens beside the molecule. A grip ray that hits the hold box and misses the rows still takes the structure.
+
+## When changing display or menu code
+
+- Keep drawing meshes on the part children, and keep `TryVisibleBounds` as the grab source.
+- After any mesh rebuild, call `grab.RefreshBounds()`.
+- Leave the hold box hittable after the menu closes, and while it stays open after a display pick.
+- Cover this with `GrabBoxStaysReadyAfterTheDisplayChanges` and the menu test that changes a display, then checks the hold box and a molecule ray.

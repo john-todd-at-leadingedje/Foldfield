@@ -168,7 +168,7 @@ namespace Foldfield
                 if (!view.Root.activeSelf || view.Filter.sharedMesh.vertexCount == 0)
                     continue;
 
-                Encapsulate(view.Filter.sharedMesh.bounds, ref bounds, ref found);
+                EncapsulatePart(view.Root.transform, view.Filter.sharedMesh.bounds, ref bounds, ref found);
             }
 
             return found;
@@ -384,17 +384,27 @@ namespace Foldfield
             }
         }
 
-        static void Encapsulate(Bounds meshBounds, ref Bounds bounds, ref bool found)
+        void EncapsulatePart(Transform part, Bounds meshBounds, ref Bounds bounds, ref bool found)
         {
-            if (!found)
+            var extents = meshBounds.extents;
+            for (var x = -1; x <= 1; x += 2)
             {
-                bounds = meshBounds;
-                found = true;
-                return;
+                for (var y = -1; y <= 1; y += 2)
+                {
+                    for (var z = -1; z <= 1; z += 2)
+                    {
+                        var corner = meshBounds.center + Vector3.Scale(extents, new Vector3(x, y, z));
+                        var local = transform.InverseTransformPoint(part.TransformPoint(corner));
+                        if (!found)
+                        {
+                            bounds = new Bounds(local, Vector3.zero);
+                            found = true;
+                        }
+                        else
+                            bounds.Encapsulate(local);
+                    }
+                }
             }
-
-            bounds.Encapsulate(meshBounds.min);
-            bounds.Encapsulate(meshBounds.max);
         }
 
         string LoadText()

@@ -22,6 +22,8 @@ namespace Foldfield
         const float CanvasScale = 0.001f;
         const float PanelWidth = 1080f;
         const float PanelHeight = 820f;
+        const float MenuDistance = 1.2f;
+        const float MenuSideOffset = 0.85f;
         const float RowHeight = 92f;
         const float RowGap = 14f;
         const float StickThreshold = 0.35f;
@@ -363,6 +365,8 @@ namespace Foldfield
                 return;
 
             view.SetPartRepresentation(part, mode);
+            // Display changes rebuild the part meshes. Grab has to rebuild the
+            // hold box from those meshes or zoom, rotate, and translate stop.
             if (grab != null)
                 grab.RefreshBounds();
 
@@ -412,7 +416,7 @@ namespace Foldfield
         void Place()
         {
             var eye = Headset();
-            var position = transform.position + Vector3.forward * 1.2f;
+            var position = transform.position + Vector3.forward * MenuDistance + Vector3.left * MenuSideOffset;
             var facing = Vector3.forward;
             if (eye != null)
             {
@@ -421,7 +425,14 @@ namespace Foldfield
                 if (forward.sqrMagnitude < 0.01f)
                     forward = eye.forward;
                 forward.Normalize();
-                position = eye.position + forward * 1.2f + Vector3.down * 0.15f;
+                var right = eye.right;
+                right.y = 0f;
+                if (right.sqrMagnitude < 0.01f)
+                    right = Vector3.right;
+                right.Normalize();
+                // Place the panel beside the molecule so grip rays can reach
+                // the hold box while the menu stays open after a display change.
+                position = eye.position + forward * MenuDistance - right * MenuSideOffset + Vector3.down * 0.15f;
                 facing = position - eye.position;
             }
 

@@ -146,9 +146,14 @@ namespace Foldfield
 
                 if (m_Menu != null && m_Menu.ClaimRay(ray, boxDistance, out var menuDistance, out var onRow))
                 {
-                    grip.SetAim(menuDistance, onRow ? new Color(0.45f, 0.75f, 1f) : Color.white);
-                    grip.CancelHold();
-                    continue;
+                    // Display changes leave the menu open. Grip rays that land
+                    // on the hold box and miss the rows still take the structure.
+                    if (onRow || !hit)
+                    {
+                        grip.SetAim(menuDistance, onRow ? new Color(0.45f, 0.75f, 1f) : Color.white);
+                        grip.CancelHold();
+                        continue;
+                    }
                 }
 
                 grip.SetAim(hit ? boxDistance : RayLength, Color.white);
@@ -433,6 +438,7 @@ namespace Foldfield
         {
             var view = GetComponentInChildren<StructureView>(true);
             Bounds meshBounds;
+            // The hold box comes from the visible Chain, Cofactor, and Solvent meshes.
             if (view == null || !view.TryVisibleBounds(out meshBounds))
             {
                 if (!m_LoggedMissingMesh)

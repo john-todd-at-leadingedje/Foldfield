@@ -149,10 +149,13 @@ namespace Foldfield.Tests
             Assert.That(view.ChainRepresentation, Is.EqualTo(RepresentationMode.Surface));
             Assert.That(view.MeshOf(StructurePart.Chain).name, Is.EqualTo("Surface"));
             Assert.That(view.MeshOf(StructurePart.Chain).vertexCount, Is.GreaterThan(0));
+            AssertGrabBoxReady();
+            AssertMenuLeavesTheMoleculeClear();
 
             yield return Choose("Back");
             yield return Choose("Close");
             Assert.That(menu.IsOpen, Is.False);
+            AssertGrabBoxReady();
 
             var chosen = OtherFile(files, view.StructureFile);
             Assert.That(chosen, Is.Not.Null);
@@ -221,6 +224,36 @@ namespace Foldfield.Tests
             Assert.That(view.MeshOf(StructurePart.Cofactor).vertexCount, Is.GreaterThan(0));
             Assert.That(view.MeshOf(StructurePart.Solvent).name, Is.EqualTo("Wireframe"));
             Assert.That(view.MeshOf(StructurePart.Solvent).vertexCount, Is.GreaterThan(0));
+        }
+
+        static void AssertGrabBoxReady()
+        {
+            var grab = Object.FindAnyObjectByType<StructureGrab>();
+            Assert.That(grab, Is.Not.Null);
+            var box = grab.GetComponent<BoxCollider>();
+            Assert.That(box, Is.Not.Null);
+            Assert.That(box.size.x, Is.GreaterThan(0.05f));
+            Assert.That(box.size.y, Is.GreaterThan(0.05f));
+            Assert.That(box.size.z, Is.GreaterThan(0.05f));
+
+            Physics.SyncTransforms();
+            var origin = box.bounds.center + Vector3.back * 2f;
+            var ray = new Ray(origin, Vector3.forward);
+            Assert.That(box.Raycast(ray, out _, 8f), Is.True);
+        }
+
+        static void AssertMenuLeavesTheMoleculeClear()
+        {
+            var menu = FindMenu();
+            var grab = Object.FindAnyObjectByType<StructureGrab>();
+            var box = grab.GetComponent<BoxCollider>();
+            var eye = GameObject.Find("CenterEyeAnchor");
+            Assert.That(eye, Is.Not.Null);
+            Assert.That(box, Is.Not.Null);
+
+            var ray = new Ray(eye.transform.position, (box.bounds.center - eye.transform.position).normalized);
+            menu.BeginRayFrame();
+            Assert.That(menu.ClaimRay(ray, 8f, out _, out _), Is.False);
         }
 
         static IEnumerator LoadMenuScene()

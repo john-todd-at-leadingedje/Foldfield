@@ -44,6 +44,16 @@ namespace Foldfield.Tests
             yield return null;
 
             AssertRayHitsBox(grab);
+
+            var het = FileNamed("sample-het");
+            Assert.That(het, Is.Not.Null);
+            Assert.That(view.Load(het), Is.True);
+            view.SetPartRepresentation(StructurePart.Chain, RepresentationMode.Hidden);
+            view.SetPartRepresentation(StructurePart.Cofactor, RepresentationMode.Wireframe);
+            grab.RefreshBounds();
+            yield return null;
+
+            AssertRayHitsBox(grab);
         }
 
         [UnityTest]
@@ -108,6 +118,18 @@ namespace Foldfield.Tests
             var origin = box.bounds.center + Vector3.back * 2f;
             var ray = new Ray(origin, Vector3.forward);
             Assert.That(box.Raycast(ray, out _, 8f), Is.True);
+        }
+
+        static TextAsset FileNamed(string name)
+        {
+            var files = StructureCatalog.Load();
+            for (var i = 0; i < files.Length; i++)
+            {
+                if (files[i] != null && files[i].name == name)
+                    return files[i];
+            }
+
+            return null;
         }
 
         static void PlaceHands(ControllerGrip left, ControllerGrip right, float separation)
